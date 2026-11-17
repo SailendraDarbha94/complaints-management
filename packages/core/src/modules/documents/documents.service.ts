@@ -15,6 +15,7 @@ import {
 } from './storage.js';
 import { DomainError } from '../../common/domain-error.js';
 import { assertCaseLive } from '../cases/case-guard.js';
+import { countPages } from './page-count.js';
 
 /**
  * Case documents.
@@ -39,6 +40,8 @@ export interface CommittedDocument {
   sha256: string;
   mimeType: string;
   sizeBytes: number;
+  /** Pages in the file: counted for a PDF, 1 for a picture, null for a PDF that would not open. */
+  pageCount: number | null;
 }
 
 export class DocumentsService {
@@ -104,6 +107,10 @@ export class DocumentsService {
     if (!kind) throw new UnsupportedFileError(args.originalFilename);
 
     const sha256 = createHash('sha256').update(bytes).digest('hex');
+    // Counted now, from the bytes in hand, so the Case history can say how long the
+    // explanation or the expert report is without opening every file each time it prints.
+    // Null for a PDF that cannot be opened: stored all the same, just not counted.
+    const pageCount = await countPages(bytes, kind.mimeType);
 
     // The permanent key is a UUID and nothing else: no patient name, no filename. Keys
     // reach logs, browser history and support tickets.
@@ -135,10 +142,11 @@ export class DocumentsService {
 
     const version = await tx.execute<{ id: string }>(sql`
       INSERT INTO document_version (council_id, document_id, version_no, storage_key,
-                                    original_filename, mime_type, size_bytes, sha256, uploaded_by)
+                                    original_filename, mime_type, size_bytes, sha256,
+                                    page_count, uploaded_by)
       VALUES (${ctx.councilId}::uuid, ${documentId}::uuid, ${Number(nextVersion.rows[0]!.n)},
               ${finalKey}, ${args.originalFilename}, ${kind.mimeType}, ${size}, ${sha256},
-              ${ctx.userId ?? null})
+              ${pageCount}, ${ctx.userId ?? null})
       RETURNING id
     `);
 
@@ -160,6 +168,7 @@ export class DocumentsService {
       sha256,
       mimeType: kind.mimeType,
       sizeBytes: size,
+      pageCount,
     };
   }
 
@@ -276,13 +285,15 @@ export class DocumentsService {
       size_bytes: string;
       sha256: string;
       version_no: number;
+      page_count: number | null;
       physical_original_held: boolean;
       physical_returned_at: Date | null;
       created_at: Date;
     }>(sql`
       SELECT d.id, d.title, d.document_class, d.status, d.misfiled_reason, d.physical_original_held,
              d.physical_returned_at, d.created_at,
-             dv.original_filename, dv.mime_type, dv.size_bytes, dv.sha256, dv.version_no
+             dv.original_filename, dv.mime_type, dv.size_bytes, dv.sha256, dv.version_no,
+             dv.page_count
       FROM document d
       JOIN document_version dv ON dv.id = d.current_version_id
       WHERE d.council_id = ${ctx.councilId}::uuid AND d.case_file_id = ${caseFileId}::uuid
@@ -300,6 +311,9 @@ export class DocumentsService {
       sizeBytes: Number(r.size_bytes),
       sha256: r.sha256,
       versionNo: r.version_no,
+      // Null for a paper filed before pages were counted (migration 0023), until the
+      // one-off count has been run, and for a PDF that would not open.
+      pageCount: r.page_count === null ? null : Number(r.page_count),
       physicalOriginalHeld: r.physical_original_held,
       physicalReturnedAt: r.physical_returned_at,
       // The day it was added to the file - not the paper's own date, which is not stored.

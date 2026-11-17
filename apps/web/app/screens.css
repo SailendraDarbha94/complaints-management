@@ -65,6 +65,12 @@
 .case-summary a {
   color: var(--stamp);
 }
+.case-head-links {
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 .case-status {
   display: flex;

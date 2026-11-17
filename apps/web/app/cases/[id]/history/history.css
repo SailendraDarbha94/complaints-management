@@ -1,0 +1,532 @@
+/*
+ * The Case history page, on screen and on paper (docs/case-history-plan.md §2.3).
+ *
+ * Every selector is under .history - the <main> of the history pages - so nothing here
+ * touches another page, even after a client-side visit has left this stylesheet loaded.
+ * The two exceptions are said where they are: the @page box, which is the paper itself, and
+ * the page background and progress bar, which sit outside <main> and are reached through
+ * :has(.history), so they too change only while a history page is showing.
+ *
+ * On paper it is A4, light whatever the laptop's dark mode, with nothing clipped: every
+ * scroll box and height cap the rest of the website uses is lifted, so a long complaint or a
+ * 200-entry history prints whole. The footer is drawn on every page.
+ */
+
+/* Kannada: a name or a complaint in Kannada is drawn in Noto Sans Kannada, loaded by the
+   page itself, in the body text and in the narrow (mono) columns alike, rather than
+   dropping to whatever system font the laptop has. */
+.history {
+  --f-body: 'Public Sans', 'Noto Sans Kannada', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: 'IBM Plex Mono', 'Noto Sans Kannada', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--f-body);
+}
+.history .mono {
+  font-family: var(--f-mono);
+}
+
+/* ── The controls (screen only) ─────────────────────────────────────────── */
+
+.history .history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.history .history-choice {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-width: 340px;
+}
+.history .history-choice legend,
+.history .history-question-box {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.history .history-choice label {
+  font-size: 13.5px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  align-items: baseline;
+}
+.history .history-choice .history-hint {
+  grid-column: 2;
+}
+.history .history-question-box {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 320px;
+}
+.history .history-question-box textarea {
+  font: inherit;
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 6px 8px;
+  width: 100%;
+  resize: vertical;
+}
+.history .history-hint {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.history .history-print {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  max-width: 280px;
+}
+.history .history-refused {
+  margin-top: 8px;
+}
+
+/* ── The copy ───────────────────────────────────────────────────────────── */
+
+.history .history-doc {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 28px 32px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+/* The frame is a table only on paper (see the print rules); on screen it is not there. */
+.history .history-frame,
+.history .history-frame > tbody,
+.history .history-frame > tbody > tr,
+.history .history-frame > tbody > tr > td {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+}
+.history .history-frame > tfoot {
+  display: none;
+}
+
+.history .history-head {
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+}
+.history .history-council {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+.history .history-address {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.history .history-number {
+  margin: 10px 0 2px;
+  font-family: var(--f-mono);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+.history .history-number .is-cancelled {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.history .history-reference {
+  margin: 0 0 10px;
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.history .history-band {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--amber);
+  background: var(--amber-soft);
+  font-size: 13px;
+}
+.history .history-band-cancelled {
+  border-left-color: var(--seal);
+  background: var(--seal-soft);
+  font-weight: 600;
+}
+.history .history-band-closed {
+  border-left-color: var(--moss);
+  background: var(--moss-soft);
+}
+.history .history-question {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  font-size: 14px;
+}
+.history .history-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 18px;
+  margin: 12px 0 0;
+}
+.history .history-facts dt {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.history .history-facts dd {
+  margin: 1px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.history .history-section {
+  margin: 0 0 20px;
+}
+.history .history-section h2 {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 0 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+  break-after: avoid;
+}
+.history .history-section-no {
+  font-family: var(--f-mono);
+  color: var(--ink-3);
+}
+.history .history-summary p {
+  margin: 0 0 6px;
+}
+.history .history-none {
+  color: var(--ink-3);
+  margin: 0;
+}
+.history .history-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.history .history-meta-inline {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-left: 8px;
+}
+.history .history-meta-inline::before {
+  content: '\00b7';
+  margin-right: 8px;
+}
+.history .history-tag {
+  font-family: var(--f-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  margin-right: 6px;
+  padding: 1px 4px;
+  border: 1px solid var(--seal);
+  color: var(--seal);
+}
+.history .history-mark {
+  margin-left: 2px;
+  color: var(--amber);
+  font-weight: 600;
+}
+.history .history-wrap {
+  overflow-wrap: anywhere;
+}
+
+.history .history-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  margin: 4px 0 8px;
+}
+.history .history-table th {
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--ink-3);
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.history .history-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+}
+.history .history-respondent {
+  margin: 0 0 14px;
+}
+.history .history-respondent p {
+  margin: 0 0 3px;
+}
+.history .history-list,
+.history .history-notes {
+  margin: 0;
+  padding-left: 18px;
+}
+.history .history-list li,
+.history .history-notes li {
+  margin: 0 0 4px;
+}
+.history .history-notes {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.history .history-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.history .history-entry {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 2px 14px;
+  padding: 5px 0;
+  font-size: 13.5px;
+  border-bottom: 1px dotted var(--rule-soft);
+}
+.history .history-entry-quiet .history-what {
+  color: var(--ink-2);
+}
+.history .history-when {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.history .history-gap {
+  text-align: center;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--ink-3);
+  padding: 4px 0;
+}
+
+.history .history-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-soft);
+  background: var(--surface-sunk);
+}
+.history .history-letter {
+  margin: 0 0 14px;
+}
+.history .history-letter-head {
+  margin: 0 0 4px;
+}
+
+.history .history-end {
+  margin: 24px 0 0;
+  text-align: center;
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.history .history-footer {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* A phone: one column, and a wide table scrolls inside the copy rather than the page. */
+@media (max-width: 620px) {
+  .history .history-doc {
+    padding: 18px 14px;
+  }
+  .history .history-entry {
+    grid-template-columns: 1fr;
+  }
+  .history .history-table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* ── On paper ───────────────────────────────────────────────────────────── */
+
+/* The paper itself, which no selector can scope. Only the history pages print with rules. */
+@page {
+  size: A4;
+  margin: 18mm 16mm;
+  /* Page numbers where the browser supports page margin boxes (Chrome and Edge 131 on).
+     Not relied on: the case number is in the body and the copy ends with its section count. */
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    font-family: 'Public Sans', sans-serif;
+    font-size: 8pt;
+    color: #555;
+  }
+}
+
+@media print {
+  /* Light on paper, whatever the laptop's dark mode says. */
+  :root:has(.history),
+  .history {
+    --paper: #ffffff;
+    --surface: #ffffff;
+    --surface-sunk: #f4f4f2;
+    --ink: #000000;
+    --ink-2: #222222;
+    --ink-3: #444444;
+    --rule: #888888;
+    --rule-soft: #bbbbbb;
+    --stamp: #000000;
+    --stamp-soft: #ffffff;
+    --seal: #000000;
+    --seal-soft: #ffffff;
+    --amber: #000000;
+    --amber-soft: #ffffff;
+    --moss: #000000;
+    --moss-soft: #ffffff;
+    color-scheme: light;
+  }
+  html:has(.history),
+  html:has(.history) body {
+    background: #ffffff !important;
+    color: #000000;
+  }
+  html:has(.history) .nav-progress {
+    display: none !important;
+  }
+
+  .history {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    font-size: 10.5pt;
+  }
+  /* The website's own furniture is not part of the copy. */
+  .history .crumbs,
+  .history .history-controls,
+  .history .spinner {
+    display: none !important;
+  }
+
+  /* Nothing is clipped: every height cap and scroll box the website uses is lifted. */
+  .history *,
+  .history *::before,
+  .history *::after {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .history .history-doc {
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    font-size: 10.5pt;
+    background: #ffffff;
+    color: #000000;
+  }
+  .history .history-band,
+  .history .history-text,
+  .history .history-tag,
+  .history .history-question {
+    background: #ffffff !important;
+    border-color: #000000 !important;
+    color: #000000 !important;
+  }
+
+  /* The frame: a table whose footer row repeats on every page, holding the space the
+     fixed footer is drawn in. */
+  .history .history-frame {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .history .history-frame > tbody {
+    display: table-row-group;
+  }
+  .history .history-frame > tfoot {
+    display: table-footer-group;
+  }
+  .history .history-frame > tbody > tr,
+  .history .history-frame > tfoot > tr {
+    display: table-row;
+  }
+  .history .history-frame > tbody > tr > td,
+  .history .history-frame > tfoot > tr > td {
+    display: table-cell;
+    padding: 0;
+  }
+  .history .history-footer-space {
+    height: 12mm;
+  }
+  /* On every page: Chromium repeats a fixed element on each printed page. */
+  .history .history-footer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding-top: 2mm;
+    border-top: 0.5pt solid #000000;
+    background: #ffffff;
+    font-size: 8pt;
+    color: #000000;
+  }
+
+  /* Whole entries, respondents and rows on one page where they fit. */
+  .history .history-entry,
+  .history .history-gap,
+  .history .history-respondent,
+  .history .history-band,
+  .history .history-question,
+  .history .history-table tr,
+  .history .history-list li,
+  .history .history-letter-head,
+  .history .history-facts > div {
+    break-inside: avoid;
+  }
+  .history .history-section h2 {
+    break-after: avoid;
+  }
+  /* A table that runs onto the next page repeats its header row there. */
+  .history .history-table {
+    display: table;
+  }
+  .history .history-table thead {
+    display: table-header-group;
+  }
+  /* A long text runs on from page to page rather than jumping whole to the next one. */
+  .history .history-text {
+    break-inside: auto;
+  }
+
+  /* Phone numbers print as text, not as blue links. */
+  .history a[href^='tel:'] {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .history .history-entry {
+    grid-template-columns: 30mm minmax(0, 1fr);
+  }
+}

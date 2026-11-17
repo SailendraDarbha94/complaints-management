@@ -182,7 +182,7 @@ export async function loadCaseHistorySources(
     tx.execute<Row>(sql`
       SELECT d.id, d.title, d.document_class, d.status, d.misfiled_reason, d.created_at,
              d.physical_original_held, d.physical_returned_at,
-             dv.original_filename,
+             dv.original_filename, dv.page_count,
              via.mail_message_id, via.letter_direction, via.letter_kind
       FROM document d
       JOIN document_version dv ON dv.id = d.current_version_id
@@ -354,8 +354,9 @@ export async function loadCaseHistorySources(
       createdAt: iso(d.created_at),
       physicalOriginalHeld: Boolean(d.physical_original_held),
       physicalReturnedAt: isoOrNull(d.physical_returned_at),
-      // Counted on commit from step 2 (document_version.page_count); not stored yet.
-      pageCount: null,
+      // Counted on commit (migration 0023); null for a paper filed before that and not yet
+      // counted, and for a PDF that would not open. The history then prints no count.
+      pageCount: d.page_count === null || d.page_count === undefined ? null : Number(d.page_count),
       via: d.mail_message_id
         ? {
             mailMessageId: String(d.mail_message_id),

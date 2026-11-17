@@ -1,6 +1,8 @@
 import { cookies } from 'next/headers';
 import { errorMessageOf } from './error-message';
 import type {
+  CaseHistory,
+  HistoryCopy,
   MailSuggestionConfidence,
   MailSuggestionDecision,
   MailSuggestionStatus,
@@ -200,6 +202,8 @@ export interface CaseDocument {
   sizeBytes: number;
   sha256: string;
   versionNo: number;
+  /** Pages in the file; null when not counted (filed before counting began, or would not open). */
+  pageCount: number | null;
   physicalOriginalHeld: boolean;
   physicalReturnedAt: string | null;
   mayBeSummarised: boolean;
@@ -436,6 +440,38 @@ export function fetchCases(): Promise<{ cases: CaseListRow[] }> {
 
 export function fetchCase(id: string): Promise<CaseDetail> {
   return get<CaseDetail>(`/cases/${id}`);
+}
+
+/**
+ * What the Case history page asks for: which copy, and on the office copy whether the
+ * complaint and the letter texts are printed in full (both off unless ticked). Named after
+ * the contracts' HistoryEntry family: CaseHistoryEntry above is a state-history row.
+ */
+export interface HistoryRequest {
+  copy: HistoryCopy;
+  complaint?: boolean;
+  letters?: boolean;
+}
+
+/** One generation of the Case history, as GET /v1/cases/{id}/history returns it. */
+export interface HistoryResponse {
+  history: CaseHistory;
+  /** The audit chain's number for this generation, printed as "Reference R-<n>". */
+  reference: number;
+  /** The council-local day it was generated (YYYY-MM-DD). */
+  generatedOn: string;
+  generatedBy: string | null;
+}
+
+/**
+ * The Case history. Every call writes an audit event (the reference printed on the page),
+ * so it is fetched only when the page is actually opened, never on a prefetch.
+ */
+export function fetchCaseHistory(id: string, request: HistoryRequest): Promise<HistoryResponse> {
+  const q = new URLSearchParams({ copy: request.copy });
+  if (request.copy === 'office' && request.complaint) q.set('complaint', '1');
+  if (request.copy === 'office' && request.letters) q.set('letters', '1');
+  return get<HistoryResponse>(`/cases/${encodeURIComponent(id)}/history?${q.toString()}`);
 }
 
 export function fetchTemplates(): Promise<{ templates: TemplateRow[] }> {

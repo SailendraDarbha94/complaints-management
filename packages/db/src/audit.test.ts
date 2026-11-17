@@ -202,6 +202,37 @@ describe('the audit chain', () => {
     expect(res.rows[0]!.ok).toBe(true);
   });
 
+  it('takes an export event written by the application on the same chain, attributed, and still verifies', async () => {
+    // The Case history logs each generation this way (case-history-print.ts in @ksdc/core),
+    // and prints the number it returns as the copy's reference.
+    const caseId = await makeCase(councilA, 5, officer);
+    const after = { kind: 'case_history', copy: 'committee', complaint: false, letters: false, entries: 3 };
+    const seq = await withCouncil({ councilId: councilA, userId: officer }, async (tx) => {
+      const r = await tx.execute<{ seq: string }>(sql`
+        SELECT audit.append(${councilA}::uuid, 'EXPORT_GENERATED', 'case_file', ${caseId}::uuid,
+                            ${caseId}::uuid, NULL, ${JSON.stringify(after)}::jsonb, NULL) AS seq
+      `);
+      return Number(r.rows[0]!.seq);
+    });
+
+    const res = await withCouncil({ councilId: councilA }, (tx) =>
+      tx.execute<{ seq: string; actor_user_id: string | null; after: unknown; metadata: { unattributed: boolean } }>(sql`
+        SELECT seq, actor_user_id, after, metadata FROM audit.events
+        WHERE entity_id = ${caseId}::uuid AND action = 'EXPORT_GENERATED'
+      `),
+    );
+    expect(res.rows).toHaveLength(1);
+    expect(Number(res.rows[0]!.seq)).toBe(seq);
+    expect(res.rows[0]!.actor_user_id).toBe(officer);
+    expect(res.rows[0]!.metadata.unattributed).toBe(false);
+    expect(res.rows[0]!.after).toEqual(after);
+
+    const broken = await withCouncil({ councilId: councilA }, (tx) =>
+      tx.execute(sql`SELECT * FROM audit.verify_chain(${councilA}::uuid)`),
+    );
+    expect(broken.rows).toEqual([]);
+  });
+
   it('never lets one council read another council’s audit trail', async () => {
     const a = await withCouncil({ councilId: councilA }, (tx) =>
       tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM audit.events`),

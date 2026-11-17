@@ -101,6 +101,60 @@ function pages(dir: string): string[] {
 
 const all = pages(APP).map((f) => [relative(APP, f).split(sep).join('/'), f] as const);
 
+interface Declaration {
+  name: string;
+  /** An exported function, the default export included: what Next.js calls on a request. */
+  entry: boolean;
+  isDefault: boolean;
+  text: string;
+}
+
+/**
+ * A page's top-level declarations, each running from the line that starts it to the line
+ * that starts the next. Pages are formatted, so a declaration starts at the left margin.
+ */
+function declarations(source: string): Declaration[] {
+  const starts = [
+    ...source.matchAll(
+      /^(export\s+)?(default\s+)?(async\s+)?(?:function|const|let|type|interface|class|import)\b\s*(\w*)/gm,
+    ),
+  ];
+  return starts.map((m, i) => ({
+    name: m[4] ?? '',
+    entry: Boolean(m[1]) && /\bfunction\b/.test(m[0]),
+    isDefault: Boolean(m[2]),
+    text: source.slice(m.index, starts[i + 1]?.index ?? source.length),
+  }));
+}
+
+/** Asking the register for something: any fetchX( from lib/api. */
+const FETCH = /\bfetch[A-Z]\w*\(/;
+
+/**
+ * Module-level helpers that reach the register, directly or through another helper - such
+ * as the history page's `load`, which its title and its page share. A call to one is a fetch.
+ */
+function fetchingHelpers(decls: Declaration[]): string[] {
+  const helpers = new Set<string>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const d of decls) {
+      if (d.entry || !d.name || d.text.startsWith('import') || helpers.has(d.name)) continue;
+      if (FETCH.test(d.text) || [...helpers].some((h) => new RegExp(`\\b${h}\\(`).test(d.text))) {
+        helpers.add(d.name);
+        grew = true;
+      }
+    }
+  }
+  return [...helpers];
+}
+
+/** Where an entry first reaches the register, or -1. */
+function firstReach(body: string, helpers: string[]): number {
+  const reach = new RegExp([FETCH.source, ...helpers.map((h) => `\\b${h}\\(`)].join('|'));
+  return body.search(reach);
+}
+
 describe('every page of the website', () => {
   it('is found, so a broken walk cannot make this vacuous', () => {
     expect(all.length).toBeGreaterThan(10);
@@ -109,16 +163,60 @@ describe('every page of the website', () => {
   it.each(all.filter(([name]) => !(name in NOT_CHECKED)))(
     '%s turns a non-officer away before it fetches anything',
     (_name, file) => {
-      const source = readFileSync(file, 'utf8');
-      const body = source.slice(source.indexOf('export default'));
-      const gate = body.indexOf('await officerOnly()');
-      expect(gate, 'the page never calls officerOnly()').toBeGreaterThan(-1);
-      expect(body.slice(gate), 'the notice is not returned').toMatch(/^await officerOnly\(\);[\s\S]*?if \(gate\.notice\) return gate\.notice;/);
-      // Nothing from the register is asked for before the check.
-      const firstFetch = body.search(/\bfetch[A-Z]\w*\(/);
-      if (firstFetch > -1) expect(gate).toBeLessThan(firstFetch);
+      const decls = declarations(readFileSync(file, 'utf8'));
+      const helpers = fetchingHelpers(decls);
+      const entries = decls.filter((d) => d.entry);
+      const page = entries.find((d) => d.isDefault);
+      expect(page, 'no `export default function` found').toBeDefined();
+
+      // Every function Next.js runs for the request - the page, and its generateMetadata -
+      // checks first. A title fetched before the check is a fetch before the check.
+      for (const fn of entries) {
+        const reach = firstReach(fn.text, helpers);
+        if (!fn.isDefault && reach === -1) continue;
+        const gate = fn.text.indexOf('await officerOnly()');
+        expect(gate, `${fn.name} never calls officerOnly()`).toBeGreaterThan(-1);
+        const turnedAway = fn.isDefault
+          ? /^await officerOnly\(\);[\s\S]*?if \(gate\.notice\) return gate\.notice;/
+          : /^await officerOnly\(\);[\s\S]*?if \(gate\.notice\) return\b/;
+        expect(fn.text.slice(gate), `${fn.name} does not stop at the notice`).toMatch(turnedAway);
+        // Nothing from the register is asked for before the check.
+        if (reach > -1) expect(gate, `${fn.name} fetches before the check`).toBeLessThan(reach);
+        if (reach > -1) {
+          const stop = fn.text.slice(gate).search(/if \(gate\.notice\) return\b/) + gate;
+          expect(stop, `${fn.name} fetches before it stops at the notice`).toBeLessThan(reach);
+        }
+      }
     },
   );
+
+  it('sees a fetch made through a helper, and checks generateMetadata as well as the page', () => {
+    // The history page's title and page share one `load`: if the walk missed it, the
+    // check above would pass on a generateMetadata that fetched before anything.
+    const file = all.find(([name]) => name === 'cases/[id]/history/page.tsx')![1];
+    const decls = declarations(readFileSync(file, 'utf8'));
+    const helpers = fetchingHelpers(decls);
+    expect(helpers).toContain('load');
+    const meta = decls.find((d) => d.entry && d.name === 'generateMetadata');
+    expect(meta, 'generateMetadata is not seen').toBeDefined();
+    expect(firstReach(meta!.text, helpers)).toBeGreaterThan(-1);
+
+    // And a generateMetadata that fetches first is caught.
+    const bad = declarations(
+      [
+        "const load = cache(async (id: string) => fetchCaseHistory(id, { copy: 'office' }));",
+        'export async function generateMetadata() {',
+        "  const data = await load('x');",
+        '  const gate = await officerOnly();',
+        '  if (gate.notice) return {};',
+        '}',
+      ].join('\n'),
+    );
+    const badMeta = bad.find((d) => d.name === 'generateMetadata')!;
+    const reach = firstReach(badMeta.text, fetchingHelpers(bad));
+    expect(reach).toBeGreaterThan(-1);
+    expect(reach).toBeLessThan(badMeta.text.indexOf('await officerOnly()'));
+  });
 
   it('states a reason for each page that is not checked', () => {
     for (const [page, reason] of Object.entries(NOT_CHECKED)) {

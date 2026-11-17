@@ -211,6 +211,12 @@ export const documentVersion = pgTable(
     mimeType: text('mime_type').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     sha256: text('sha256').notNull(),
+    /**
+     * Pages in this file (migration 0023): counted on filing for a PDF, 1 for a picture.
+     * Null for a paper filed before pages were counted, and for a PDF that would not open.
+     * Printed beside the dentist's explanation and the expert report in the Case history.
+     */
+    pageCount: integer('page_count'),
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
     uploadedBy: uuid('uploaded_by').references(() => appUser.id, { onDelete: 'set null' }),
   },

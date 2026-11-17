@@ -97,6 +97,13 @@ export {
   caseHistoryFor,
   type HistoryLoadOptions,
 } from './modules/cases/case-history-sources.js';
+export {
+  generateCaseHistory,
+  HISTORY_EXPORT_ACTION,
+  OFFICE_ONLY_APPENDICES_MESSAGE,
+  type HistoryPrintOptions,
+  type PrintedHistory,
+} from './modules/cases/case-history-print.js';
 // A case cancelled as opened in error is frozen; every write onto a case asks this first.
 export { assertCaseLive, CaseCancelledError, type LiveCase } from './modules/cases/case-guard.js';
 export {
@@ -108,6 +115,7 @@ export { FollowupService, type EngineContext } from './modules/followups/followu
 export { QueueService } from './modules/followups/queue.service.js';
 export { CorrespondenceService } from './modules/correspondence/correspondence.service.js';
 export { DocumentsService } from './modules/documents/documents.service.js';
+export { countPages, backfillPageCounts, type PageCountBackfill } from './modules/documents/page-count.js';
 export { RegisterService, REGISTER_CANCELLED_STATUS } from './modules/register/register.service.js';
 
 // RTI: its own register, its own clock, its own composer. See modules/rti.

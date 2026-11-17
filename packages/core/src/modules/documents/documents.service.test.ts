@@ -7,6 +7,9 @@ import { FollowupService, type EngineContext } from '../followups/followup.servi
 import { CaseIntakeService } from '../cases/case-intake.service.js';
 import { DocumentsService } from './documents.service.js';
 import { LocalStorage, UnsupportedFileError, sniff, verifyStorageToken } from './storage.js';
+import { backfillPageCounts, countPages, tiffPages } from './page-count.js';
+import { describeOutcome, parseArgs } from '../../../scripts/count-pages.js';
+import { PDFDocument } from 'pdf-lib';
 import { seedCouncilAndOfficer } from '../../test-support/fixtures.js';
 
 /**
@@ -398,5 +401,173 @@ describe('the local storage adapter', () => {
     // Keys are server-generated UUIDs, so this should be impossible - but commit takes a
     // key from the client, and "should be impossible" is not a check.
     await expect(storage.read('../../../etc/passwd')).rejects.toThrow(/escapes the root/i);
+  });
+});
+
+// ─── Pages ───────────────────────────────────────────────────────────────────
+
+/** A real PDF of `pages` blank pages, as pdf-lib writes one. */
+async function pdfOf(pages: number): Promise<Buffer> {
+  const pdf = await PDFDocument.create({ updateMetadata: false });
+  for (let i = 0; i < pages; i++) pdf.addPage();
+  return Buffer.from(await pdf.save());
+}
+
+/**
+ * A TIFF of `pages` pages, built by hand: the header, then one directory per page with one
+ * entry each, every directory pointing at the next and the last at 0. No pixels: the count
+ * reads only the chain.
+ */
+function tiffOf(pages: number, order: 'II' | 'MM' = 'II'): Buffer {
+  const IFD = 2 + 12 + 4;
+  const bytes = Buffer.alloc(8 + IFD * pages);
+  const little = order === 'II';
+  const u16 = (v: number, at: number) => (little ? bytes.writeUInt16LE(v, at) : bytes.writeUInt16BE(v, at));
+  const u32 = (v: number, at: number) => (little ? bytes.writeUInt32LE(v, at) : bytes.writeUInt32BE(v, at));
+  bytes.write(order, 0, 'latin1');
+  u16(42, 2);
+  u32(8, 4);
+  for (let i = 0; i < pages; i++) {
+    const at = 8 + IFD * i;
+    u16(1, at);
+    u16(256, at + 2); // ImageWidth, a placeholder entry
+    u32(i + 1 < pages ? at + IFD : 0, at + 2 + 12);
+  }
+  return bytes;
+}
+
+async function pageCountOf(tx: Tx, versionId: string): Promise<number | null> {
+  const r = await tx.execute<{ page_count: number | null }>(
+    sql`SELECT page_count FROM document_version WHERE id = ${versionId}::uuid`,
+  );
+  return r.rows[0]!.page_count;
+}
+
+describe('counting pages, for the Case history', () => {
+  it("counts a PDF's pages on filing, and stores the file unchanged", async () => {
+    const bytes = await pdfOf(4);
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await newCase(tx);
+      const result = await upload(tx, c.caseFileId, bytes, 'explanation.pdf');
+      expect(result.pageCount).toBe(4);
+      expect(await pageCountOf(tx, result.versionId)).toBe(4);
+      expect(result.sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+      const listed = await documents.listForCase(tx, ctx, c.caseFileId);
+      expect(listed.find((d) => d.id === result.documentId)!.pageCount).toBe(4);
+    });
+  });
+
+  it('counts a picture as one page', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await newCase(tx);
+      for (const [bytes, name] of [[PNG, 'bill.png'], [JPEG, 'bill.jpg'], [HEIC, 'bill.heic']] as const) {
+        const result = await upload(tx, c.caseFileId, bytes, name);
+        expect(await pageCountOf(tx, result.versionId), name).toBe(1);
+      }
+    });
+  });
+
+  it('files a PDF that will not open all the same, with no count rather than a guess', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await newCase(tx);
+      const result = await upload(tx, c.caseFileId, PDF, 'damaged.pdf');
+      expect(result.pageCount).toBeNull();
+      expect(await pageCountOf(tx, result.versionId)).toBeNull();
+    });
+  });
+
+  it('counts each version on its own', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await newCase(tx);
+      const first = await upload(tx, c.caseFileId, await pdfOf(2), 'report.pdf');
+      const ticket = await documents.requestUpload('application/pdf');
+      await storage.write(ticket.storageKey, await pdfOf(5));
+      const second = await documents.commit(tx, ctx, {
+        caseFileId: c.caseFileId,
+        storageKey: ticket.storageKey,
+        title: 'report.pdf',
+        originalFilename: 'report-corrected.pdf',
+        documentId: first.documentId,
+      });
+      expect([await pageCountOf(tx, first.versionId), await pageCountOf(tx, second.versionId)]).toEqual([2, 5]);
+    });
+  });
+
+  it('counts every page of a multi-page TIFF, as a scanner or a fax sends one', async () => {
+    expect(tiffPages(tiffOf(2))).toBe(2);
+    expect(tiffPages(tiffOf(1, 'MM'))).toBe(1);
+    expect(tiffPages(tiffOf(6, 'MM'))).toBe(6);
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await newCase(tx);
+      const result = await upload(tx, c.caseFileId, tiffOf(3), 'explanation.tif');
+      expect(result.pageCount).toBe(3);
+      expect(await pageCountOf(tx, result.versionId)).toBe(3);
+    });
+  });
+
+  it('gives a damaged TIFF no count, rather than a wrong "1 page"', async () => {
+    const two = tiffOf(2);
+    // Cut off in the middle of its second page's directory.
+    expect(await countPages(two.subarray(0, two.length - 6), 'image/tiff')).toBeNull();
+    // A directory that points back at itself.
+    const looping = tiffOf(1);
+    looping.writeUInt32LE(8, 8 + 2 + 12);
+    expect(await countPages(looping, 'image/tiff')).toBeNull();
+    // A first directory past the end of the file, and a header that is not a TIFF's.
+    const outside = tiffOf(1);
+    outside.writeUInt32LE(9999, 4);
+    expect(await countPages(outside, 'image/tiff')).toBeNull();
+    expect(await countPages(Buffer.from('II*'), 'image/tiff')).toBeNull();
+    expect(await countPages(Buffer.concat([Buffer.from('XX'), tiffOf(1).subarray(2)]), 'image/tiff')).toBeNull();
+  });
+
+  it('knows nothing of a type it was not built for', async () => {
+    expect(await countPages(Buffer.from('plain text'), 'text/plain')).toBeNull();
+    expect(await countPages(await pdfOf(1), 'application/pdf')).toBe(1);
+  });
+});
+
+describe('the one-off count of papers filed before pages were counted (documents:count-pages)', () => {
+  it('counts nothing on a dry run, then counts what it can with --confirm, and leaves the rest', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await newCase(tx);
+      const pdf = await upload(tx, c.caseFileId, await pdfOf(3), 'old-explanation.pdf');
+      const photo = await upload(tx, c.caseFileId, PNG, 'old-photo.png');
+      const damaged = await upload(tx, c.caseFileId, PDF, 'old-damaged.pdf');
+      // As they were before migration 0023.
+      await tx.execute(sql`
+        UPDATE document_version SET page_count = NULL
+        WHERE id IN (${pdf.versionId}::uuid, ${photo.versionId}::uuid)`);
+
+      const dry = await backfillPageCounts(tx, ctx, storage, { confirm: false });
+      expect(dry.applied).toBe(false);
+      expect(dry.counted).toBeGreaterThanOrEqual(2);
+      expect(dry.uncounted).toBeGreaterThanOrEqual(1);
+      expect(await pageCountOf(tx, pdf.versionId)).toBeNull();
+      expect(await pageCountOf(tx, photo.versionId)).toBeNull();
+
+      const done = await backfillPageCounts(tx, ctx, storage, { confirm: true });
+      expect(done).toMatchObject({ applied: true, counted: dry.counted, uncounted: dry.uncounted });
+      expect(await pageCountOf(tx, pdf.versionId)).toBe(3);
+      expect(await pageCountOf(tx, photo.versionId)).toBe(1);
+      expect(await pageCountOf(tx, damaged.versionId)).toBeNull();
+
+      // Run again: only the ones it could not count are looked at, and nothing changes.
+      const again = await backfillPageCounts(tx, ctx, storage, { confirm: true });
+      expect(again.counted).toBe(0);
+      expect(again.total).toBe(again.uncounted);
+    });
+  });
+
+  it('says what it did, or would, in counts only', () => {
+    expect(parseArgs([])).toEqual({ confirm: false });
+    expect(parseArgs(['--', '--confirm'])).toEqual({ confirm: true });
+    expect(() => parseArgs(['--confrim'])).toThrow(/Unknown option --confrim/);
+    const out = { total: 5, counted: 4, uncounted: 1, applied: false };
+    expect(describeOutcome(out, false).join(' ')).toMatch(/^Would count the pages of 4 of 5 paper\(s\)[\s\S]*Nothing was changed\. Run again with --confirm/);
+    expect(describeOutcome({ ...out, applied: true }, true)[0]).toBe('Counted the pages of 4 of 5 paper(s) that had no count.');
+    expect(describeOutcome({ total: 0, counted: 0, uncounted: 0, applied: false }, false)).toEqual([
+      'Every paper on file already has its pages counted. Nothing to do.',
+    ]);
   });
 });

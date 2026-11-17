@@ -1542,6 +1542,41 @@ function summarise(args: {
 /** Note sources the committee copy may print: tables migration 0010 grants to members. */
 const COMMITTEE_NOTE_SOURCES = new Set(['milestone', 'respondent', 'case_file']);
 
+/** Titles a name may be written with or without: "Sri Hidden Witness" is also "Hidden Witness". */
+const HONORIFIC = /^(?:sri|shri|smt|dr|mr|mrs|ms)\.?\s+/i;
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Takes confidential informants' names out of a text, for the committee copy.
+ *
+ * The officer types a title or a summary by hand, so the name in it is rarely spelt exactly
+ * as on the party: "SRI HIDDEN WITNESS", "hidden  witness". Each name matches whatever its
+ * capitals and spacing, and also without a leading "Sri", "Dr" and the like - but only when
+ * what is left is still two words or more, so a lone first name does not swallow every
+ * other use of it. Longer forms are tried first, so the title goes with the name. A blank
+ * name matches nothing (split('') would put the words between every letter).
+ */
+export function confidentialScrub(names: string[]): (text: string) => string {
+  const forms = new Set<string>();
+  for (const name of names) {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+    forms.add(words.join(' '));
+    const bare = words.join(' ').replace(HONORIFIC, '').split(' ').filter(Boolean);
+    if (bare.length >= 2) forms.add(bare.join(' '));
+  }
+  if (forms.size === 0) return (text) => text;
+  const pattern = new RegExp(
+    [...forms]
+      .sort((a, b) => b.length - a.length)
+      .map((f) => f.split(' ').map(escapeRegExp).join('\\s+'))
+      .join('|'),
+    'giu',
+  );
+  return (text) => text.replace(pattern, () => CONFIDENTIAL_INFORMANT_WORDS);
+}
+
 /**
  * One copy of the history, for one reader.
  *
@@ -1552,6 +1587,11 @@ const COMMITTEE_NOTE_SOURCES = new Set(['milestone', 'respondent', 'case_file'])
  * it. No contact details, no letters, emails, reminders or RTI, no remarks, no filenames,
  * no withdrawn papers, no papers that came with a copy of a Council letter, and a
  * confidential informant as "Informant (confidential)", never by name.
+ *
+ * The name is also taken out of every free text members see (titles, the summary, the
+ * timeline, reasons), whatever its capitals or spacing and with or without "Sri", "Dr" and
+ * the like (confidentialScrub). A surname, a first name or initials on their own are NOT
+ * caught: the officer should not rely on this for text that names an informant that way.
  */
 export function forCopy(history: CaseHistory, copy: HistoryCopy, options: HistoryCopyOptions = {}): CaseHistory {
   if (copy === 'office') {
@@ -1571,8 +1611,7 @@ export function forCopy(history: CaseHistory, copy: HistoryCopy, options: Histor
     );
   }
   const h = history.header;
-  const confidentialNames = history.parties.filter((p) => p.confidential).map((p) => p.name);
-  const scrub = (text: string) => confidentialNames.reduce((t, name) => t.split(name).join(CONFIDENTIAL_INFORMANT_WORDS), text);
+  const scrub = confidentialScrub(history.parties.filter((p) => p.confidential).map((p) => p.name));
   // Every free text that reaches members is scrubbed, not only the timeline's: a paper
   // titled "Statement of <informant>" would otherwise name them in the papers list.
   const paper = (p: HistoryPaper): HistoryPaper => ({

@@ -10,7 +10,7 @@ import {
   type HistoryEntry,
   type HistoryGap,
 } from '@ksdc/contracts';
-import { buildCaseHistory, forCopy, isFilenameTitle, type HistorySources } from './case-history.js';
+import { buildCaseHistory, confidentialScrub, forCopy, isFilenameTitle, type HistorySources } from './case-history.js';
 import { CANCEL_EVENT, CANCELLATION_NOTE_PREFIX, RESTORE_EVENT } from './case-lifecycle.service.js';
 
 /**
@@ -1175,6 +1175,29 @@ describe('the committee copy', () => {
     expect(forCopy(office, 'office').complaint).toBeNull();
     expect(forCopy(office, 'office', { complaint: true }).complaint?.body).toContain('crown came off');
     expect(forCopy(office, 'office').letters.every((l) => l.body === null)).toBe(true);
+  });
+
+  it('takes out a confidential name whatever its capitals and spacing, and without its "Sri"', () => {
+    const scrub = confidentialScrub(['Sri Hidden Informant', '   ']);
+    expect(scrub('Statement of SRI HIDDEN INFORMANT')).toBe('Statement of Informant (confidential)');
+    expect(scrub('Statement of Hidden  Informant')).toBe('Statement of Informant (confidential)');
+    expect(scrub('hidden informant says the bill was altered')).toBe('Informant (confidential) says the bill was altered');
+    expect(scrub('Sri\nHidden Informant and Hidden Informant')).toBe('Informant (confidential) and Informant (confidential)');
+    // A blank name matches nothing, and a lone first name is not taken for the whole name.
+    expect(scrub('Ring the clinic')).toBe('Ring the clinic');
+    expect(confidentialScrub(['Dr. Hidden'])('Hidden costs; Dr. Hidden said so')).toBe('Hidden costs; Informant (confidential) said so');
+    // A name with characters a pattern would read as its own.
+    expect(confidentialScrub(['K. (Raju) S+n'])('Statement of k. (raju) s+n')).toBe('Statement of Informant (confidential)');
+
+    const s = base();
+    s.parties.push({
+      casePartyId: uid(), role: 'informant', fullName: 'Sri Hidden Informant', mobile: null, email: null,
+      addressLines: [], ageYears: null, sex: null, isConfidential: true, note: null,
+    });
+    s.documents.push(paper('Statement of SRI HIDDEN INFORMANT', on('2026-04-04'), { filename: 'stmt.pdf' }));
+    const json = JSON.stringify(forCopy(build(s), 'committee')).toLowerCase();
+    expect(json).not.toContain('hidden informant');
+    expect(JSON.stringify(build(s))).toContain('SRI HIDDEN INFORMANT');
   });
 
   it('says what an unmarked date is; only the office copy is told the entry day is shown beside it', () => {

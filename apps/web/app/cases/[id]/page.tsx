@@ -93,6 +93,13 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               visibly not a live case. */}
           <h1 className={cancelled ? 'is-cancelled' : undefined}>{c.case_number}</h1>
           <p className="case-summary">{c.summary}</p>
+          {/* prefetch off: opening the history logs a generation on the audit chain (its
+              printed reference), so it must happen only when the officer opens it. */}
+          <p className="case-head-links">
+            <PendingLink className="button-link" href={`/cases/${c.id}/history`} prefetch={false}>
+              Case history
+            </PendingLink>
+          </p>
         </div>
         <dl className="case-status">
           <div>
