@@ -1161,19 +1161,46 @@ export class RtiService {
     };
   }
 
-  /** Every RTI touching a case, for the case file screen. */
+  /**
+   * Every RTI touching a case, for the case file screen and the case history. The number
+   * and the dates only: the applicant and any third party are never part of the case's
+   * own record, so they are not read here.
+   */
   async forCase(
     tx: Tx,
     ctx: EngineContext,
     caseFileId: string,
-  ): Promise<Array<{ id: string; rti_no: string; received_on: IsoDate; due_on: IsoDate; state: RtiState; note: string | null }>> {
+  ): Promise<
+    Array<{
+      id: string;
+      rti_no: string;
+      received_on: IsoDate;
+      due_on: IsoDate;
+      state: RtiState;
+      note: string | null;
+      decided_on: IsoDate | null;
+      reply_despatched_on: IsoDate | null;
+      third_party_notice_sent_on: IsoDate | null;
+      third_party_notice_received_on: IsoDate | null;
+      third_party_representation_on: IsoDate | null;
+    }>
+  > {
     const rows = await tx.execute<{
       id: string; rti_no: string; received_on: IsoDate; due_on: IsoDate; state: RtiState; note: string | null;
+      decided_on: IsoDate | null; reply_despatched_on: IsoDate | null;
+      third_party_notice_sent_on: IsoDate | null; third_party_notice_received_on: IsoDate | null;
+      third_party_representation_on: IsoDate | null;
     }>(sql`
       SELECT r.id, r.rti_no, r.received_on::text AS received_on, r.due_on::text AS due_on,
-             r.state, l.note
+             r.state, l.note,
+             r.decided_on::text AS decided_on,
+             r.reply_despatched_on::text AS reply_despatched_on,
+             r.third_party_notice_sent_on::text AS third_party_notice_sent_on,
+             r.third_party_notice_received_on::text AS third_party_notice_received_on,
+             r.third_party_representation_on::text AS third_party_representation_on
       FROM rti_case_link l JOIN rti_request r ON r.id = l.rti_request_id
-      WHERE l.case_file_id = ${caseFileId}::uuid
+      WHERE l.council_id = ${ctx.councilId}::uuid AND r.council_id = ${ctx.councilId}::uuid
+        AND l.case_file_id = ${caseFileId}::uuid
       ORDER BY r.received_on DESC
     `);
     return rows.rows;

@@ -264,12 +264,13 @@ export class DocumentsService {
     `);
   }
 
-  async listForCase(tx: Tx, _ctx: EngineContext, caseFileId: string) {
+  async listForCase(tx: Tx, ctx: EngineContext, caseFileId: string) {
     const rows = await tx.execute<{
       id: string;
       title: string;
       document_class: DocumentClass;
       status: string;
+      misfiled_reason: string | null;
       original_filename: string;
       mime_type: string;
       size_bytes: string;
@@ -279,12 +280,12 @@ export class DocumentsService {
       physical_returned_at: Date | null;
       created_at: Date;
     }>(sql`
-      SELECT d.id, d.title, d.document_class, d.status, d.physical_original_held,
+      SELECT d.id, d.title, d.document_class, d.status, d.misfiled_reason, d.physical_original_held,
              d.physical_returned_at, d.created_at,
              dv.original_filename, dv.mime_type, dv.size_bytes, dv.sha256, dv.version_no
       FROM document d
       JOIN document_version dv ON dv.id = d.current_version_id
-      WHERE d.case_file_id = ${caseFileId}::uuid
+      WHERE d.council_id = ${ctx.councilId}::uuid AND d.case_file_id = ${caseFileId}::uuid
       ORDER BY d.created_at
     `);
 
@@ -293,6 +294,7 @@ export class DocumentsService {
       title: r.title,
       documentClass: r.document_class,
       status: r.status,
+      misfiledReason: r.misfiled_reason,
       filename: r.original_filename,
       mimeType: r.mime_type,
       sizeBytes: Number(r.size_bytes),
@@ -300,6 +302,8 @@ export class DocumentsService {
       versionNo: r.version_no,
       physicalOriginalHeld: r.physical_original_held,
       physicalReturnedAt: r.physical_returned_at,
+      // The day it was added to the file - not the paper's own date, which is not stored.
+      createdAt: r.created_at,
       // The expert report and the respondent's own explanation are never summarised,
       // paraphrased or extracted into a status field - by anyone, including Phase 6's AI.
       mayBeSummarised: !NEVER_SUMMARISE.includes(r.document_class),

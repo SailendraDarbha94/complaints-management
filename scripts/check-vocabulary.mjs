@@ -22,7 +22,9 @@ const BANNED = [
     use: 'case_file', note: 'ADR-0001: the central entity is case_file' },
 ];
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', '.turbo', 'coverage', 'build']);
+// .claude holds other git worktrees of this repository (.claude/worktrees/*): each is its own
+// checkout, with its own copy of this script, and is checked there, not here.
+const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', '.turbo', 'coverage', 'build', '.claude']);
 const EXTS = /\.(ts|tsx|js|mjs|cjs|sql)$/;
 // This script necessarily contains the banned strings; docs discuss them by name.
 const SKIP_FILES = new Set([join('scripts', 'check-vocabulary.mjs')]);

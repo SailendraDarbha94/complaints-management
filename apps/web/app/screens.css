@@ -368,6 +368,28 @@ ul.plain > li + li {
   color: var(--ink-2);
   font-style: italic;
 }
+/* What the register did while it waited: present, but quieter than what happened. */
+.timeline li.reminder .what {
+  color: var(--ink-2);
+}
+/* "· 4 months with nothing recorded ·" - drawn, because the committee's questions are
+   usually about the silences, and a silence is easy to miss between two dates. */
+.timeline li.gap {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-style: italic;
+}
+/* † or ‡ beside a date that was not recorded as it happened. */
+.timeline .date-mark {
+  margin-left: 2px;
+  color: var(--amber);
+  font-weight: 600;
+}
+.timeline-notes {
+  margin-top: 8px;
+}
 
 /* ── Actions and forms ────────────────────────────────────────────────── */
 

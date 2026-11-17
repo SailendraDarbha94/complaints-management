@@ -4,6 +4,7 @@ import type {
   MailSuggestionConfidence,
   MailSuggestionDecision,
   MailSuggestionStatus,
+  TimelineItem,
 } from '@ksdc/contracts';
 
 /**
@@ -280,6 +281,12 @@ export interface CaseDetail {
     note: string | null;
   }>;
   availableEvents: AvailableEvent[];
+  /**
+   * The Chronology: the case history's timeline, office copy - every step, letter, email,
+   * paper and reminder in order, with the gap markers and the † / ‡ date marks. Built by
+   * @ksdc/core, so the page and the printed history say the same thing.
+   */
+  chronology: TimelineItem[];
 }
 
 export interface TemplateRow {

@@ -162,9 +162,10 @@ const SIGNATURE_LOGO_REASON =
 /**
  * How the reason on a copy's attachment begins when the file was already on the case
  * (pointAtCaseDuplicates). One string, because restageFromCancelledCase clears exactly this
- * reason when the file then goes onto another case as a document of its own.
+ * reason when the file then goes onto another case as a document of its own. Exported for
+ * the case history, which must not take such an attachment as where the paper came from.
  */
-const DUPLICATE_REASON_PREFIX = 'Already on the case as ';
+export const DUPLICATE_REASON_PREFIX = 'Already on the case as ';
 
 /** How deep to open emails attached inside emails. Real forwards nest one or two levels. */
 const MAX_EMBED_DEPTH = 3;

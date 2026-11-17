@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
+import { DATE_MARK_NOTES, formatDay, type TimelineItem } from '@ksdc/contracts';
 import { officerOnly } from '@/app/components/officer-only';
 import { PendingLink } from '@/app/components/pending-link';
 import {
@@ -6,9 +7,7 @@ import {
   fetchCase,
   isUnauthorized,
   type CaseDetail,
-  type CaseHistoryEntry,
   type CaseMail,
-  type CaseMilestone,
 } from '@/lib/api';
 import { documentOpenHref } from '@/lib/document-link';
 import {
@@ -17,7 +16,6 @@ import {
   DOCUMENT_CLASS_LABEL,
   EVENT_LABEL,
   FORWARD_KIND_LABEL,
-  MILESTONE_LABEL,
   NOTICE_STATE_LABEL,
   PARTY_ROLE_LABEL,
   STATE_LABEL,
@@ -171,8 +169,9 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           <span className="tag">From the book</span>
           <span>
             Entered from the physical register
-            {c.legacy_register_ref ? ` (${c.legacy_register_ref})` : ''}. Dates marked
-            &ldquo;reconstructed&rdquo; below were not recorded as they happened.
+            {c.legacy_register_ref ? ` (${c.legacy_register_ref})` : ''}. In the chronology,
+            dates marked † are taken from the register and dates marked ‡ are your estimate;
+            neither was recorded as it happened.
           </span>
         </div>
       )}
@@ -334,7 +333,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           </Section>
 
           <Section title="Chronology">
-            <Chronology milestones={data.milestones} history={data.history} />
+            <Chronology items={data.chronology} />
           </Section>
         </div>
 
@@ -521,55 +520,59 @@ function Complaint({ mail }: { mail: CaseMail }) {
 }
 
 /**
- * Milestones and transitions on one timeline.
+ * What happened, date by date: the case history's timeline (@ksdc/core builds it, and the
+ * printed Case history is the same build), so the screen and the printout cannot disagree.
+ * Nothing is merged or sorted here.
  *
- * A date whose source is not `recorded` is marked. A reconstructed date must never read
- * as a recorded fact — not on screen, and not in the RTI reply assembled from it.
+ * A date not recorded as it happened carries its mark - † from the physical register, ‡ the
+ * officer's estimate - footnoted below. A reconstructed date must never read as a recorded
+ * fact, not on screen and not in the RTI reply assembled from it. Days only: many stored
+ * times are artificial (a typed date is kept as midday), and a time would be a claim
+ * nobody made.
  */
-function Chronology({
-  milestones,
-  history,
-}: {
-  milestones: CaseMilestone[];
-  history: CaseHistoryEntry[];
-}) {
-  const entries = [
-    ...milestones.map((m) => ({
-      at: m.occurred_at,
-      text: label(MILESTONE_LABEL, m.milestone),
-      note: m.note,
-      reconstructed: m.date_source !== 'recorded',
-      kind: 'milestone' as const,
-    })),
-    ...history
-      .filter((h) => h.reason)
-      .map((h) => ({
-        at: h.occurred_at,
-        text: label(EVENT_LABEL, h.event),
-        note: h.reason,
-        reconstructed: false,
-        kind: (h.is_system ? 'system' : 'event') as 'system' | 'event',
-      })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
-
-  if (entries.length === 0) return <p className="muted">Nothing recorded yet.</p>;
+function Chronology({ items }: { items: TimelineItem[] }) {
+  if (items.length === 0) return <p className="muted">Nothing recorded yet.</p>;
+  const marks = [...new Set(items.flatMap((i) => (i.type === 'entry' && i.mark ? [i.mark] : [])))].sort();
 
   return (
-    <ol className="timeline">
-      {entries.map((e, i) => (
-        <li key={`${e.at}-${i}`} className={e.kind === 'system' ? 'system' : ''}>
-          <span className="when mono">{formatDateTime(e.at)}</span>
-          <span className="what">
-            {e.text}
-            {e.reconstructed && (
-              <span className="chip chip-reconstructed" title="Not recorded as it happened">
-                reconstructed
+    <>
+      <ol className="timeline">
+        {items.map((item) =>
+          item.type === 'gap' ? (
+            <li key={`gap-${item.from}-${item.to}-${item.held}`} className="gap">
+              <span className="gap-text">&middot; {item.text} &middot;</span>
+            </li>
+          ) : (
+            <li key={item.id} className={item.kind === 'system' ? 'system' : item.kind === 'reminder' ? 'reminder' : ''}>
+              <span className="when mono">
+                {formatDay(item.day)}
+                {item.mark && <span className="date-mark">{item.mark}</span>}
               </span>
-            )}
-            {e.note && <span className="meta">{e.note}</span>}
-          </span>
-        </li>
-      ))}
-    </ol>
+              <span className="what">
+                {item.text}
+                {item.details.map((d, i) => (
+                  <span key={i} className="meta">
+                    {d.text}
+                  </span>
+                ))}
+                {item.note && <span className="meta">{item.note}</span>}
+                {(item.by || item.enteredOn) && (
+                  <span className="meta">
+                    {[item.by && `by ${item.by}`, item.enteredOn && `entered ${formatDay(item.enteredOn)}`]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
+              </span>
+            </li>
+          ),
+        )}
+      </ol>
+      {marks.length > 0 && (
+        <p className="meta timeline-notes">
+          {marks.map((m) => DATE_MARK_NOTES[m as keyof typeof DATE_MARK_NOTES]).join(' ')}
+        </p>
+      )}
+    </>
   );
 }

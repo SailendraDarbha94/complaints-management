@@ -84,6 +84,19 @@ export {
   type RestoreResult,
 } from './modules/cases/case-lifecycle.service.js';
 export { workingCaseList, type CaseListRow } from './modules/cases/case-list.js';
+// The Case history: one account of a case, which the case page and the printout share.
+export {
+  buildCaseHistory,
+  forCopy,
+  dayOf,
+  type HistorySources,
+  type BuildOptions,
+} from './modules/cases/case-history.js';
+export {
+  loadCaseHistorySources,
+  caseHistoryFor,
+  type HistoryLoadOptions,
+} from './modules/cases/case-history-sources.js';
 // A case cancelled as opened in error is frozen; every write onto a case asks this first.
 export { assertCaseLive, CaseCancelledError, type LiveCase } from './modules/cases/case-guard.js';
 export {

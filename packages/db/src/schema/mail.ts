@@ -134,6 +134,10 @@ export const mailMessage = pgTable(
     index('mail_message_case_ix')
       .on(t.councilId, t.caseFileId)
       .where(sql`case_file_id IS NOT NULL`),
+    // 0022: the Case history finds the copy of each Council letter by this, per letter.
+    index('mail_message_correspondence_ix')
+      .on(t.councilId, t.correspondenceId)
+      .where(sql`correspondence_id IS NOT NULL`),
     // A dismissal without a reason is a message that vanished.
     check(
       'mail_dismissed_needs_reason',
@@ -185,5 +189,11 @@ export const mailAttachment = pgTable(
 
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('mail_attachment_message_ix').on(t.councilId, t.mailMessageId)],
+  (t) => [
+    index('mail_attachment_message_ix').on(t.councilId, t.mailMessageId),
+    // 0022: the Case history finds the attachment that created each paper by this.
+    index('mail_attachment_document_ix')
+      .on(t.councilId, t.documentId)
+      .where(sql`document_id IS NOT NULL`),
+  ],
 );

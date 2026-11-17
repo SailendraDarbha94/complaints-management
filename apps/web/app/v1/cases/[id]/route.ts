@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { CaseState } from '@ksdc/contracts';
+import { caseHistoryFor, forCopy } from '@ksdc/core';
 import { withAuth } from '@/lib/route';
 
 export const runtime = 'nodejs';
@@ -79,6 +80,11 @@ export const GET = withAuth<{ id: string }>(async ({ params, tx, ctx, services }
   // part of this file, and it belongs where the officer is already looking.
   const rtiRequests = await services.rti.forCase(tx, ctx, id);
 
+  // The Chronology, as the case history tells it (modules/cases/case-history in @ksdc/core):
+  // the same lines, in the same order, with the same marks as the printed history, because
+  // both are this one build. Office entries: this route is the officer's alone (ADR-0003).
+  const chronology = forCopy(await caseHistoryFor(tx, ctx, id), 'office').timeline;
+
   // Files that came with this case's mail but have not reached the file store yet - kept,
   // and retried by the mail reader. Said on the case, because the officer is here and the
   // message page is not where anyone looks once a case is open.
@@ -99,6 +105,7 @@ export const GET = withAuth<{ id: string }>(async ({ params, tx, ctx, services }
     documents,
     followups,
     rtiRequests,
+    chronology,
     // Drives every button on every client, so no UI re-implements a guard. None on a
     // cancelled case: the engine refuses every event on one (see case-guard), and a button
     // whose only outcome is a refusal is worse than no button.

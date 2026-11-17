@@ -1,8 +1,16 @@
-import type {
-  MailSuggestionConfidence,
-  MailSuggestionDecision,
-  MailSuggestionStatus,
-  ServiceMode,
+import {
+  CLOSURE_REASON_WORDS,
+  DOCUMENT_CLASS_WORDS,
+  LETTER_WORDS,
+  PARTY_ROLE_WORDS,
+  PAST_EVENT_WORDS,
+  RTI_STATE_WORDS,
+  SERVICE_MODE_WORDS,
+  STATE_WORDS,
+  type MailSuggestionConfidence,
+  type MailSuggestionDecision,
+  type MailSuggestionStatus,
+  type ServiceMode,
 } from '@ksdc/contracts';
 
 /**
@@ -14,16 +22,12 @@ import type {
  * told two things.
  */
 
-export const STATE_LABEL: Record<string, string> = {
-  intake_received: 'Received',
-  awaiting_complainant_documents: 'Awaiting documents',
-  under_scrutiny: 'Under scrutiny',
-  awaiting_respondent_reply: 'Awaiting the dentist',
-  ready_for_committee: 'Ready for the committee',
-  awaiting_expert_report: 'Awaiting GDCRI',
-  awaiting_order_despatch: 'Order to dispatch',
-  closed: 'Closed',
-};
+/**
+ * The words the case history prints are the words this website shows: each of these maps
+ * lives in @ksdc/contracts (case-words.ts), so the case page and its printed history cannot
+ * call one thing by two names.
+ */
+export const STATE_LABEL: Record<string, string> = STATE_WORDS;
 
 /**
  * A case cancelled as opened in error.
@@ -53,58 +57,9 @@ export const NOTICE_STATE_LABEL: Record<string, string> = {
   dropped: 'Dropped',
 };
 
-export const PARTY_ROLE_LABEL: Record<string, string> = {
-  complainant: 'Complainant',
-  patient: 'Patient',
-  respondent_dentist: 'Respondent',
-  respondent_establishment: 'Establishment',
-  informant: 'Informant',
-  witness: 'Witness',
-  legal_representative: 'Legal representative',
-};
+export const PARTY_ROLE_LABEL: Record<string, string> = PARTY_ROLE_WORDS;
 
-export const MILESTONE_LABEL: Record<string, string> = {
-  received: 'Complaint received',
-  acknowledged: 'Acknowledged',
-  documents_requested: 'Documents requested',
-  documents_complete: 'Documents complete',
-  respondent_notice_despatched: 'Notice dispatched to dentist',
-  respondent_reply_received: 'Dentist replied',
-  respondent_declared_ex_parte: 'Dentist declared ex parte',
-  case_closed: 'Case closed',
-  case_reopened: 'Case reopened',
-  expert_referral_despatched: 'Referred to GDCRI',
-  expert_report_received: 'GDCRI report received',
-  expert_report_shared: 'Report shared with patient',
-  listed_for_sitting: 'Listed for a sitting',
-  heard: 'Heard',
-  decision_recorded: 'Decision recorded',
-  order_despatched: 'Order dispatched',
-};
-
-export const LETTER_LABEL: Record<string, string> = {
-  ack_complaint: 'Acknowledgement',
-  request_docs: 'Request for documents',
-  request_docs_reminder: 'Reminder for documents',
-  respondent_explanation_sought: 'Explanation sought',
-  respondent_reminder: 'Reminder to dentist',
-  respondent_final_notice: 'Final notice',
-  summons_complainant: 'Hearing notice to complainant',
-  summons_respondent: 'Hearing notice to dentist',
-  member_intimation: 'Member intimation',
-  expert_referral_letter: 'GDCRI referral',
-  expert_referral_copy_to_patient: 'GDCRI referral - copy to patient',
-  expert_report_share: 'Report shared',
-  order_to_respondent: 'Order to dentist',
-  order_to_complainant: 'Order to complainant',
-  closure_intimation: 'Closure intimation',
-  ethics_explanation: 'Ethics - explanation sought',
-  ethics_cease_desist: 'Ethics - cease and desist',
-  reply_to_referring_authority: 'Reply to referring authority',
-  rti_reply_cover: 'RTI reply',
-  inbound: 'Received',
-  other: 'Other',
-};
+export const LETTER_LABEL: Record<string, string> = LETTER_WORDS;
 
 export const EVENT_LABEL: Record<string, string> = {
   REQUEST_DOCUMENTS: 'Request documents',
@@ -125,19 +80,13 @@ export const EVENT_LABEL: Record<string, string> = {
   REFER_TO_EXPERT: 'Refer to GDCRI',
   RECORD_EXPERT_REPORT: 'Record the GDCRI report',
   // Never a button - nobody presses these - so they read as what happened, in the past
-  // tense, because the chronology is the only place they are printed. LOG_INTAKE is the
-  // case being opened; ALL_RESPONDENTS_RESOLVED is written by the system, with a reason,
-  // when the last dentist has replied, been declared ex parte or been dropped.
-  LOG_INTAKE: 'Case opened',
-  ALL_RESPONDENTS_RESOLVED: 'Every dentist replied or was dealt with',
-  // Not transitions, but written to the same history (see CANCEL_EVENT and RESTORE_EVENT in
-  // @ksdc/core), so the case page's chronology prints them from here - and without an
-  // entry, label() would print the raw key into a record the officer reads and prints.
-  // Spelled out rather than imported: this file reaches the browser through client
-  // components, and @ksdc/core would bring the database driver with it. labels.test.ts
-  // holds the two spellings together instead.
-  CANCEL_OPENED_IN_ERROR: 'Cancelled - opened in error',
-  RESTORE_CANCELLED_CASE: 'Restored after cancellation',
+  // tense. LOG_INTAKE is the case being opened; ALL_RESPONDENTS_RESOLVED is written by the
+  // system when the last dentist has replied, been declared ex parte or been dropped;
+  // CANCEL_OPENED_IN_ERROR and RESTORE_CANCELLED_CASE are not transitions but are written to
+  // the same history (CANCEL_EVENT and RESTORE_EVENT in @ksdc/core). Their words come from
+  // the case history's own (PAST_EVENT_WORDS in @ksdc/contracts), so a button label and a
+  // printed history line cannot disagree; labels.test.ts holds the keys to @ksdc/core's.
+  ...PAST_EVENT_WORDS,
 };
 
 /**
@@ -146,37 +95,11 @@ export const EVENT_LABEL: Record<string, string> = {
  * own type: a mode added in @ksdc/contracts fails the typecheck here rather than reaching
  * either form without a name.
  */
-export const SERVICE_MODE_LABEL: Record<ServiceMode, string> = {
-  email: 'Email',
-  registered_post_ad: 'Registered post with acknowledgement due',
-  speed_post: 'Speed post',
-  courier: 'Courier',
-  hand_delivery: 'By hand',
-  whatsapp: 'WhatsApp',
-};
+export const SERVICE_MODE_LABEL: Record<ServiceMode, string> = SERVICE_MODE_WORDS;
 
-export const CLOSURE_REASON_LABEL: Record<string, string> = {
-  complainant_unresponsive: 'Complainant unresponsive',
-  amicable_settlement: 'Settled between the parties',
-  decided_by_committee: 'Decided by the committee',
-  withdrawn: 'Withdrawn',
-  no_jurisdiction: 'Outside our jurisdiction',
-  duplicate: 'Duplicate',
-  court_seized: 'Before a court',
-  notice_complied_with: 'Notice complied with',
-  time_barred: 'Time barred',
-};
+export const CLOSURE_REASON_LABEL: Record<string, string> = CLOSURE_REASON_WORDS;
 
-export const DOCUMENT_CLASS_LABEL: Record<string, string> = {
-  complaint_material: "Complainant's material",
-  respondent_explanation: "Dentist's explanation",
-  expert_report: 'GDCRI expert report',
-  committee_record: 'Committee record',
-  outbound_letter: 'Outgoing letter',
-  service_proof: 'Proof of service',
-  legacy_register_extract: 'Page from the register',
-  other: 'Other',
-};
+export const DOCUMENT_CLASS_LABEL: Record<string, string> = DOCUMENT_CLASS_WORDS;
 
 /** Falls back to the raw value rather than to nothing: a blank label hides a bug. */
 export function label(map: Record<string, string>, key: string | null | undefined): string {
@@ -237,14 +160,7 @@ export function formatBytes(bytes: number): string {
  * RTI_EXEMPTIONS in @ksdc/contracts and are quoted into the letter verbatim - a label is
  * for finding the right clause, never for standing in for it in a document.
  */
-export const RTI_STATE_LABEL: Record<string, string> = {
-  received: 'Clock running',
-  fee_awaited: 'Awaiting the fee',
-  third_party_consultation: 'Third party consulted',
-  transferred: 'Transferred out',
-  replied: 'Replied',
-  closed: 'Closed',
-};
+export const RTI_STATE_LABEL: Record<string, string> = RTI_STATE_WORDS;
 
 export const RTI_CHANNEL_LABEL: Record<string, string> = {
   post: 'By post',

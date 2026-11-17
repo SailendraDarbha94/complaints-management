@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CASE_EVENTS, TRANSITIONS } from '@ksdc/contracts';
+import { CASE_EVENTS, PAST_EVENT_WORDS, TRANSITIONS } from '@ksdc/contracts';
 import { CANCEL_EVENT, MAIL_PROVIDER_NAME, RESTORE_EVENT } from '@ksdc/core';
 import { EVENT_LABEL, UNCONFIRMED_SENDER_TEXT } from './labels';
 
@@ -34,6 +34,17 @@ describe('EVENT_LABEL', () => {
       (event) => !EVENT_LABEL[event]?.trim() || EVENT_LABEL[event] === event,
     );
     expect(missing).toEqual([]);
+  });
+
+  /**
+   * The case history prints cancel and restore from PAST_EVENT_WORDS, keyed by the strings
+   * @ksdc/core writes. If core renamed one, the history would fall back to "Recorded: …".
+   */
+  it('shares the past-tense words with the case history, under the keys core writes', () => {
+    expect(Object.keys(PAST_EVENT_WORDS)).toEqual(
+      expect.arrayContaining([CANCEL_EVENT, RESTORE_EVENT, 'LOG_INTAKE', 'ALL_RESPONDENTS_RESOLVED']),
+    );
+    for (const [event, words] of Object.entries(PAST_EVENT_WORDS)) expect(EVENT_LABEL[event]).toBe(words);
   });
 });
 

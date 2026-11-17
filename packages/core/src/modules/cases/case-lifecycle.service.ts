@@ -86,8 +86,15 @@ export const RESTORE_EVENT = 'RESTORE_CANCELLED_CASE';
  * and two copies of a string that must match are two copies that will one day differ.
  */
 function cancellationNote(reason: string): string {
-  return `Case cancelled as opened in error: ${reason}`;
+  return `${CANCELLATION_NOTE_PREFIX}${reason}`;
 }
+
+/**
+ * How that note begins. The case history reads it to tell a reminder stopped by a
+ * cancellation from one the officer dismissed: both are `cancelled` with a satisfied_at,
+ * and only the note says which (modules/cases/case-history.ts).
+ */
+export const CANCELLATION_NOTE_PREFIX = 'Case cancelled as opened in error: ';
 
 export interface CancelResult {
   caseFileId: string;

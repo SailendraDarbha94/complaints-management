@@ -605,6 +605,33 @@ export class FollowupService {
     return rows.map((r) => this.toRow(r));
   }
 
+  /**
+   * Every follow-up a case has ever had, live or not, for its history: what was chased,
+   * how often, and how each chase ended. liveForCase is what is owed now; this is what was
+   * owed, and the two answer different questions.
+   */
+  async allForCase(tx: Tx, ctx: EngineContext, caseFileId: string) {
+    const rows = await tx
+      .select()
+      .from(followUp)
+      .where(and(eq(followUp.councilId, ctx.councilId), eq(followUp.caseFileId, caseFileId)))
+      .orderBy(followUp.openedOn, followUp.createdAt, followUp.id);
+    return rows.map((r) => ({
+      id: r.id,
+      stage: r.stage,
+      status: r.status,
+      title: r.title,
+      openedOn: r.openedOn,
+      dueOn: r.dueOn,
+      escalationLevel: r.escalationLevel,
+      escalatedFromId: r.escalatedFromId,
+      snoozedUntil: r.snoozedUntil,
+      satisfiedAt: r.satisfiedAt ? r.satisfiedAt.toISOString() : null,
+      resolutionNote: r.resolutionNote,
+      caseRespondentId: r.caseRespondentId,
+    }));
+  }
+
   private toRow(r: typeof followUp.$inferSelect): FollowupRow {
     return {
       id: r.id,
