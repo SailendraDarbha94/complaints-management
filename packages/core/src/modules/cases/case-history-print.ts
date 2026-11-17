@@ -49,13 +49,35 @@ export interface PrintedHistory {
 export const OFFICE_ONLY_APPENDICES_MESSAGE =
   'The complaint and the letters can be printed on the office copy only, never on the committee copy.';
 
-export async function generateCaseHistory(
+/** A copy built and projected for its reader, and what the chain should say it carries. */
+export interface BuiltHistoryCopy {
+  history: CaseHistory;
+  /** What was ticked, after the office-only rule: both false on a committee copy. */
+  complaint: boolean;
+  letters: boolean;
+  /** The hashed details of the event that records it (p_after). */
+  after: {
+    kind: 'case_history';
+    copy: HistoryCopy;
+    complaint: boolean;
+    letters: boolean;
+    complaintTicked: boolean;
+    lettersTicked: boolean;
+    entries: number;
+  };
+}
+
+/**
+ * Build one copy of the history and project it for its reader, writing nothing. Shared by
+ * the logged generation below and by the numbered copies (case-history-copy.service.ts),
+ * so a working copy and an issued copy of the same record are the same copy.
+ */
+export async function buildHistoryCopy(
   tx: Tx,
   ctx: EngineContext,
   caseFileId: string,
   options: HistoryPrintOptions,
-  now: Date = new Date(),
-): Promise<PrintedHistory> {
+): Promise<BuiltHistoryCopy> {
   const office = options.copy === 'office';
   if (!office && (options.complaint || options.letters)) {
     // Refused rather than quietly dropped: an officer who thinks the complaint is attached
@@ -75,7 +97,7 @@ export async function generateCaseHistory(
   // no complaint email (it came by post, or is the Council's own notice) prints no text, and
   // the chain must not say the complaint was in a copy that does not contain it.
   const after = {
-    kind: 'case_history',
+    kind: 'case_history' as const,
     copy: options.copy,
     complaint: history.complaint !== null,
     letters: history.letters.some((l) => l.body !== null),
@@ -83,6 +105,26 @@ export async function generateCaseHistory(
     lettersTicked: letters,
     entries,
   };
+  return { history, complaint, letters, after };
+}
+
+/** Who did something, as the register names them: the name, or the email when there is none. */
+export async function userNameOf(tx: Tx, userId: string | null | undefined): Promise<string | null> {
+  if (!userId) return null;
+  const who = await tx.execute<{ name: string | null }>(sql`
+    SELECT coalesce(nullif(btrim(full_name), ''), email) AS name
+    FROM app_user WHERE id = ${userId}::uuid`);
+  return who.rows[0]?.name ?? null;
+}
+
+export async function generateCaseHistory(
+  tx: Tx,
+  ctx: EngineContext,
+  caseFileId: string,
+  options: HistoryPrintOptions,
+  now: Date = new Date(),
+): Promise<PrintedHistory> {
+  const { history, after } = await buildHistoryCopy(tx, ctx, caseFileId, options);
   const appended = await tx.execute<{ seq: string | number }>(sql`
     SELECT audit.append(
       ${ctx.councilId}::uuid, ${HISTORY_EXPORT_ACTION}, 'case_file', ${caseFileId}::uuid,
@@ -90,16 +132,10 @@ export async function generateCaseHistory(
     ) AS seq
   `);
 
-  const who = ctx.userId
-    ? await tx.execute<{ name: string | null }>(sql`
-        SELECT coalesce(nullif(btrim(full_name), ''), email) AS name
-        FROM app_user WHERE id = ${ctx.userId}::uuid`)
-    : null;
-
   return {
     history,
     reference: Number(appended.rows[0]!.seq),
     generatedOn: dayOf(now.toISOString(), ctx.config.calendar.timezone),
-    generatedBy: who?.rows[0]?.name ?? null,
+    generatedBy: await userNameOf(tx, ctx.userId),
   };
 }

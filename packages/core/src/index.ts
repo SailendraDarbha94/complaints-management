@@ -104,6 +104,22 @@ export {
   type HistoryPrintOptions,
   type PrintedHistory,
 } from './modules/cases/case-history-print.js';
+export {
+  CaseHistoryCopyService,
+  COPY_MESSAGES,
+  HISTORY_ISSUED_ACTION,
+  HISTORY_REOPENED_ACTION,
+  QUESTION_MAX_LENGTH,
+  RECIPIENT_MAX_LENGTH,
+  REPLACEMENT_REASON_MAX_LENGTH,
+  canonicalJson,
+  fingerprintOf,
+  fiscalYearOfDay,
+  formatCopyNumber,
+  type IssueCopyInput,
+  type IssueForMembersInput,
+  type IssuedCopyRef,
+} from './modules/cases/case-history-copy.service.js';
 // A case cancelled as opened in error is frozen; every write onto a case asks this first.
 export { assertCaseLive, CaseCancelledError, type LiveCase } from './modules/cases/case-guard.js';
 export {

@@ -18,14 +18,19 @@ import { Spinner } from '@/app/components/spinner';
  * The question is NOT in the address. It is typed here and kept in this browser tab's
  * memory only - never in a URL, so it reaches no server log and no browser history - and
  * printed on the committee copy by <CommitteeQuestion />. It is stored only inside an
- * issued copy, when that exists (step 4).
+ * issued copy: "Issue a numbered copy" (issue-copy.tsx) sends it in the body of its POST.
  */
 
 const QuestionContext = createContext<string>('');
 
+/** The question typed in the box above, for the form that issues a numbered copy. */
+export function useCommitteeQuestionText(): string {
+  return useContext(QuestionContext).trim();
+}
+
 /** "The committee is asked: ..." on the committee copy, from the box above it. */
 export function CommitteeQuestion() {
-  const question = useContext(QuestionContext).trim();
+  const question = useCommitteeQuestionText();
   if (!question) return null;
   return (
     <p className="history-question">
@@ -36,35 +41,12 @@ export function CommitteeQuestion() {
 
 const QUESTION_MAX = 600;
 
-export function HistoryWorkbench({
-  caseId,
-  copy,
-  complaint,
-  letters,
-  cancelled,
-  children,
-}: {
-  caseId: string;
-  copy: HistoryCopy;
-  complaint: boolean;
-  letters: boolean;
-  /** A cancelled case has no committee copy: it was never before the committee. */
-  cancelled: boolean;
-  children: ReactNode;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [question, setQuestion] = useState('');
+/**
+ * Print, or save as PDF from the print dialog. Shared by the working copy and by an issued
+ * copy reopened to print again.
+ */
+export function PrintButton({ disabled = false }: { disabled?: boolean }) {
   const [printing, setPrinting] = useState(false);
-
-  function go(next: { copy: HistoryCopy; complaint: boolean; letters: boolean }) {
-    const q = new URLSearchParams({ copy: next.copy });
-    if (next.copy === 'office' && next.complaint) q.set('complaint', '1');
-    if (next.copy === 'office' && next.letters) q.set('letters', '1');
-    startTransition(() => {
-      router.replace(`/cases/${caseId}/history?${q.toString()}` as Route, { scroll: false });
-    });
-  }
 
   async function print() {
     setPrinting(true);
@@ -77,6 +59,46 @@ export function HistoryWorkbench({
     } finally {
       setPrinting(false);
     }
+  }
+
+  return (
+    <button type="button" className="action" onClick={print} disabled={disabled || printing} aria-busy={printing || undefined}>
+      {printing && <Spinner />}
+      Print or save as PDF
+    </button>
+  );
+}
+
+export function HistoryWorkbench({
+  caseId,
+  copy,
+  complaint,
+  letters,
+  cancelled,
+  issue,
+  children,
+}: {
+  caseId: string;
+  copy: HistoryCopy;
+  complaint: boolean;
+  letters: boolean;
+  /** A cancelled case has no committee copy: it was never before the committee. */
+  cancelled: boolean;
+  /** "Issue a numbered copy", which reads the question typed here. Absent when refused. */
+  issue?: ReactNode;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [question, setQuestion] = useState('');
+
+  function go(next: { copy: HistoryCopy; complaint: boolean; letters: boolean }) {
+    const q = new URLSearchParams({ copy: next.copy });
+    if (next.copy === 'office' && next.complaint) q.set('complaint', '1');
+    if (next.copy === 'office' && next.letters) q.set('letters', '1');
+    startTransition(() => {
+      router.replace(`/cases/${caseId}/history?${q.toString()}` as Route, { scroll: false });
+    });
   }
 
   return (
@@ -145,16 +167,14 @@ export function HistoryWorkbench({
               placeholder="For example: whether the treatment given was below the accepted standard."
             />
             <span className="history-hint">
-              Printed as the first line of this copy. It is not saved and is not sent anywhere.
+              Printed as the first line of this copy. It is not saved unless you issue a numbered
+              copy below, which keeps it with that copy.
             </span>
           </label>
         )}
 
         <div className="history-print">
-          <button type="button" className="action" onClick={print} disabled={pending || printing} aria-busy={printing || undefined}>
-            {printing && <Spinner />}
-            Print or save as PDF
-          </button>
+          <PrintButton disabled={pending} />
           {pending && (
             <span className="history-hint">
               <Spinner /> Preparing the copy...
@@ -162,9 +182,11 @@ export function HistoryWorkbench({
           )}
           <span className="history-hint">
             Each time this page is opened the register notes it, and the reference printed on the copy points to that note.
+            A working copy is for the office: anything that leaves your desk goes as a numbered copy.
           </span>
         </div>
       </div>
+      {issue}
       {children}
     </QuestionContext.Provider>
   );

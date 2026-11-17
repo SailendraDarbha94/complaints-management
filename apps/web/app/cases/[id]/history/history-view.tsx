@@ -3,6 +3,7 @@ import {
   DATE_MARK_NOTES,
   formatDay,
   type CaseHistory,
+  type IssuedCopyPurpose,
   type HistoryEntry,
   type HistoryPaper,
   type HistoryRespondent,
@@ -49,6 +50,23 @@ export interface HistoryViewProps {
    * believe the complaint is attached to a copy that does not carry it.
    */
   ticked?: { complaint: boolean; letters: boolean };
+  /**
+   * An issued copy (step 4): its number, who it was issued to and why, and its fingerprint,
+   * printed in the heading, on every page's footer and in the notes. Absent on a working
+   * copy, whose footer says it is not an issued copy.
+   */
+  issued?: IssuedMark;
+}
+
+/** What makes a frozen copy an issued one, as the copy page passes it in. */
+export interface IssuedMark {
+  copyNo: string;
+  purpose: IssuedCopyPurpose;
+  recipient: string;
+  /** The SHA-256 of the frozen contents, 64 hex digits. */
+  fingerprint: string;
+  replacesCopyNo: string | null;
+  replacementReason: string | null;
 }
 
 /** Said under a ticked Appendix A when the case has no complaint email to print. */
@@ -58,6 +76,40 @@ export const NO_LETTER_TEXT_WORDS = 'No letter text is stored for this case.';
 
 export const OFFICE_FOOTER_WORDS = 'Office working copy - for use inside the Council, not an issued copy';
 export const COMMITTEE_FOOTER_WORDS = 'Confidential to the Council - for members of the committee';
+/**
+ * First on the footer of every issued copy not issued to a member (whose footer already
+ * starts with it): Part 1 promises the committee copy carries it on every page, and an
+ * office copy that has left the desk is more confidential still.
+ */
+export const CONFIDENTIAL_WORDS = 'Confidential to the Council';
+
+/** The words of an issued copy's footer, by why it was issued (after CONFIDENTIAL_WORDS but for a member's). */
+export const ISSUED_FOOTER_WORDS: Record<IssuedCopyPurpose, string> = {
+  committee: COMMITTEE_FOOTER_WORDS,
+  office_record: "Issued copy - for the Council's own file",
+  outside: 'Issued by the Council to the person named - not to be passed on',
+};
+
+/** The fingerprint as a footer prints it: its first twelve digits, in threes of four. */
+export function shortFingerprint(sha256: string): string {
+  return (sha256.slice(0, 12).match(/.{1,4}/g) ?? []).join(' ');
+}
+
+/**
+ * What the fingerprint is, on the copy itself. It must claim no more than it can
+ * (docs/case-history-plan.md section 2.7): it shows which state of the register a copy came
+ * from, and lets the register check that what it keeps is unchanged. It is not a seal, and
+ * says nothing about who wrote anything.
+ */
+export function fingerprintNote(issued: IssuedMark): string {
+  return (
+    `Fingerprint of copy ${issued.copyNo}: ${issued.fingerprint}. It is worked out from the ` +
+    'contents of this copy when it was issued, so it shows which state of the register the ' +
+    'copy came from, and the register can check that the copy it keeps still gives it. It is ' +
+    'not a seal or a signature: it does not show who wrote any entry, or that a paper copy has ' +
+    'not been altered.'
+  );
+}
 
 /** The line at the foot of every printed page. */
 export function footerText(args: {
@@ -65,11 +117,21 @@ export function footerText(args: {
   reference: number;
   generatedOn: string;
   generatedBy: string | null;
+  issued?: IssuedMark;
 }): string {
   const h = args.history;
   const ref = `R-${args.reference}`;
-  const parts =
-    h.copy === 'committee'
+  const i = args.issued;
+  const parts = i
+    ? [
+        ...(i.purpose === 'committee' ? [] : [CONFIDENTIAL_WORDS]),
+        ISSUED_FOOTER_WORDS[i.purpose],
+        h.header.caseNumber,
+        `Copy ${i.copyNo} for ${i.recipient}`,
+        `fingerprint ${shortFingerprint(i.fingerprint)}`,
+        ref,
+      ]
+    : h.copy === 'committee'
       ? [COMMITTEE_FOOTER_WORDS, h.header.caseNumber, ref]
       : [
           OFFICE_FOOTER_WORDS,
@@ -92,10 +154,10 @@ interface Section {
   body: ReactNode;
 }
 
-export function HistoryView({ history: h, reference, generatedOn, generatedBy, question, ticked }: HistoryViewProps) {
+export function HistoryView({ history: h, reference, generatedOn, generatedBy, question, ticked, issued }: HistoryViewProps) {
   const office = h.copy === 'office';
   const head = h.header;
-  const footer = footerText({ history: h, reference, generatedOn, generatedBy });
+  const footer = footerText({ history: h, reference, generatedOn, generatedBy, issued });
   const hasLetterTexts = h.letters.some((l) => l.body !== null);
 
   const sections: Section[] = [
@@ -112,7 +174,7 @@ export function HistoryView({ history: h, reference, generatedOn, generatedBy, q
           { key: 'rti', title: 'RTI applications', body: <Rti history={h} /> },
         ]
       : []),
-    { key: 'notes', title: 'Notes on this copy', body: <NotesOnThisCopy history={h} /> },
+    { key: 'notes', title: 'Notes on this copy', body: <NotesOnThisCopy history={h} issued={issued} /> },
     ...(office && (h.complaint || ticked?.complaint)
       ? [
           {
@@ -154,10 +216,27 @@ export function HistoryView({ history: h, reference, generatedOn, generatedBy, q
                   {' · '}
                   {head.kindWords}
                 </h1>
-                <p className="history-reference">
-                  Reference R-{reference}
-                  {office && ` · printed on ${formatDay(generatedOn)}${generatedBy ? ` by ${generatedBy}` : ''}`}
-                </p>
+                {issued ? (
+                  <>
+                    {/* The issuer's name on the office copy only, as on a working copy: names of
+                        the Council's staff are not committee content (plan section 2.4). */}
+                    <p className="history-reference">
+                      Copy {issued.copyNo} · for {issued.recipient} · issued on {formatDay(generatedOn)}
+                      {office && generatedBy ? ` by ${generatedBy}` : ''} · Reference R-{reference}
+                    </p>
+                    {issued.replacesCopyNo && (
+                      <p className="history-reference">
+                        Replaces copy {issued.replacesCopyNo}
+                        {issued.replacementReason ? `: ${issued.replacementReason}` : ''}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="history-reference">
+                    Reference R-{reference}
+                    {office && ` · printed on ${formatDay(generatedOn)}${generatedBy ? ` by ${generatedBy}` : ''}`}
+                  </p>
+                )}
 
                 {h.bands.map((b) => (
                   <p key={b.kind} className={`history-band history-band-${b.kind}`}>
@@ -191,7 +270,8 @@ export function HistoryView({ history: h, reference, generatedOn, generatedBy, q
               ))}
 
               <p className="history-end">
-                {head.caseNumber} {'·'} End of copy - {sections.length} sections {'·'} Reference R-{reference}
+                {head.caseNumber} {'·'} {issued && `Copy ${issued.copyNo} · `}End of copy - {sections.length} sections {'·'}{' '}
+                Reference R-{reference}
               </p>
             </td>
           </tr>
@@ -539,12 +619,13 @@ function Rti({ history }: { history: CaseHistory }) {
 
 // ─── Notes, appendices ───────────────────────────────────────────────────────
 
-function NotesOnThisCopy({ history }: { history: CaseHistory }) {
+function NotesOnThisCopy({ history, issued }: { history: CaseHistory; issued?: IssuedMark }) {
   return (
     <ul className="history-notes">
       {history.notes.map((n, i) => (
         <li key={i}>{n.text}</li>
       ))}
+      {issued && <li className="history-fingerprint">{fingerprintNote(issued)}</li>}
     </ul>
   );
 }

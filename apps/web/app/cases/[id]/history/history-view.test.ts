@@ -3,11 +3,16 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { forCopy } from '@ksdc/core';
-import { HISTORY_FORMAT, type CaseHistory } from '@ksdc/contracts';
+import { fingerprintOf, forCopy } from '@ksdc/core';
+import { HISTORY_FORMAT, caseHistorySchema, type CaseHistory } from '@ksdc/contracts';
 import {
   COMMITTEE_FOOTER_WORDS,
+  CONFIDENTIAL_WORDS,
   HistoryView,
+  ISSUED_FOOTER_WORDS,
+  fingerprintNote,
+  shortFingerprint,
+  type IssuedMark,
   NO_COMPLAINT_TEXT_WORDS,
   NO_LETTER_TEXT_WORDS,
   OFFICE_FOOTER_WORDS,
@@ -23,6 +28,10 @@ import {
  */
 
 const HERE = join(process.cwd(), 'app', 'cases', '[id]', 'history');
+
+/** The fingerprints of the two checked-in frozen copies (__golden__), as issued. */
+const COMMITTEE_FINGERPRINT = '220cb7117d2c8c840bd94223be896e67cb75d9f61d9ac8b369bb7251603b943c';
+const OFFICE_FINGERPRINT = '72d025d4b7447a39a58964e55c908d1c525ecdc6e99a5ebc7032ee5a62316ed9';
 
 /** An office history with something in every section, in invented names. */
 function office(over: Partial<CaseHistory['header']> = {}): CaseHistory {
@@ -257,5 +266,222 @@ describe('the history page files', () => {
     expect(css).toMatch(/@page \{\s*size: A4;/);
     expect(css).toMatch(/--f-body: [^;]*'Noto Sans Kannada'/);
     expect(css).toMatch(/--f-mono: [^;]*'Noto Sans Kannada'/);
+  });
+});
+
+// ─── An issued copy (step 4) ─────────────────────────────────────────────────
+
+describe('an issued copy', () => {
+  const frozen = committeeOf(office());
+  const mark = (over: Partial<IssuedMark> = {}): IssuedMark => ({
+    copyNo: 'KSDC/CH/2026-27/0007',
+    purpose: 'committee',
+    recipient: 'Dr. Asha Rao',
+    fingerprint: fingerprintOf(frozen),
+    replacesCopyNo: null,
+    replacementReason: null,
+    ...over,
+  });
+  const draw = (issued: IssuedMark, history: CaseHistory = frozen) =>
+    renderToStaticMarkup(
+      createElement(HistoryView, { history, reference: 88, generatedOn: '2026-11-17', generatedBy: 'Test Officer', issued }),
+    );
+  // As printed: React writes the apostrophe in "the Council's own file" as an entity.
+  const footerOf = (html: string) => /<footer class="history-footer">([^<]*)<\/footer>/.exec(html)?.[1]?.replace(/&#x27;/g, "'");
+
+  it("puts the member's name and the copy's number in the footer of every page", () => {
+    const issued = mark();
+    expect(footerOf(draw(issued))).toBe(
+      `${COMMITTEE_FOOTER_WORDS} · KSDC/COMP/2026-27/0042 · Copy KSDC/CH/2026-27/0007 for Dr. Asha Rao · fingerprint ${shortFingerprint(issued.fingerprint)} · R-88`,
+    );
+    // One copy per member: the same frozen history, a different name and number on each.
+    const other = footerOf(draw(mark({ copyNo: 'KSDC/CH/2026-27/0008', recipient: 'Dr. Bharat Nayak' })));
+    expect(other).toContain('Copy KSDC/CH/2026-27/0008 for Dr. Bharat Nayak');
+    expect(other).not.toContain('Asha Rao');
+  });
+
+  it('never says it is a working copy, and says why it was issued', () => {
+    const officeCopy = office();
+    const html = draw(mark({ purpose: 'office_record', recipient: 'The case file', fingerprint: fingerprintOf(officeCopy) }), officeCopy);
+    expect(html).not.toContain(OFFICE_FOOTER_WORDS);
+    expect(footerOf(html)!.startsWith(`${CONFIDENTIAL_WORDS} · ${ISSUED_FOOTER_WORDS.office_record} · `)).toBe(true);
+    expect(footerOf(draw(mark({ purpose: 'outside', recipient: 'Expert, GDCRI' })))!.startsWith(`${CONFIDENTIAL_WORDS} · ${ISSUED_FOOTER_WORDS.outside} · `)).toBe(true);
+    expect(footerText({ history: frozen, reference: 1, generatedOn: '2026-11-17', generatedBy: null, issued: mark() })).toContain(
+      'Copy KSDC/CH/2026-27/0007',
+    );
+  });
+
+  it('says "Confidential to the Council" on every page, whoever it was issued to and why', () => {
+    // A committee copy for the office file or for someone outside, and an office copy sent
+    // outside, carry it as the members' own copies and the working committee copy do.
+    const officeCopy = office();
+    const footers = [
+      footerOf(draw(mark()))!,
+      footerOf(draw(mark({ purpose: 'office_record', recipient: 'The case file' })))!,
+      footerOf(draw(mark({ purpose: 'outside', recipient: 'Expert, GDCRI' })))!,
+      footerOf(draw(mark({ purpose: 'outside', recipient: 'Expert, GDCRI', fingerprint: fingerprintOf(officeCopy) }), officeCopy))!,
+      footerOf(draw(mark({ purpose: 'office_record', recipient: 'The case file', fingerprint: fingerprintOf(officeCopy) }), officeCopy))!,
+    ];
+    for (const f of footers) expect(f.startsWith(CONFIDENTIAL_WORDS), f).toBe(true);
+    // Said once, not twice, on a member's own copy.
+    expect(footers[0]!.split(CONFIDENTIAL_WORDS)).toHaveLength(2);
+    expect(CONFIDENTIAL_WORDS).toBe('Confidential to the Council');
+  });
+
+  it('heads the copy with its number, recipient and issue, and what it replaces', () => {
+    const html = draw(mark({ replacesCopyNo: 'KSDC/CH/2026-27/0003', replacementReason: 'The first had the wrong question' }));
+    // The committee copy names no one of the Council's staff (plan section 2.4), issued or not.
+    expect(html).toContain('Copy KSDC/CH/2026-27/0007 · for Dr. Asha Rao · issued on 17 Nov 2026 · Reference R-88');
+    expect(html).not.toContain('Test Officer');
+    // The office copy says who issued it, as its working copy says who printed it.
+    const officeCopy = office();
+    expect(draw(mark({ purpose: 'office_record', recipient: 'The case file', fingerprint: fingerprintOf(officeCopy) }), officeCopy)).toContain(
+      'Copy KSDC/CH/2026-27/0007 · for The case file · issued on 17 Nov 2026 by Test Officer · Reference R-88',
+    );
+    expect(html).toContain('Replaces copy KSDC/CH/2026-27/0003: The first had the wrong question');
+    expect(html).toContain('Copy KSDC/CH/2026-27/0007 · End of copy - 7 sections');
+  });
+
+  it('gives the whole fingerprint in its notes, claiming no more for it than it can show', () => {
+    const issued = mark();
+    const note = fingerprintNote(issued);
+    expect(draw(issued)).toContain(issued.fingerprint);
+    expect(note).toContain('shows which state of the register the copy came from');
+    expect(note).toContain('It is not a seal or a signature');
+    // Words that would claim a proof the fingerprint does not give (plan section 2.7).
+    for (const overclaim of [/\bproves?\b/i, /\bcertif/i, /\bauthentic/i, /\bguarantee/i, /\btamper-proof\b/i, /\bsealed\b/i]) {
+      expect(note, String(overclaim)).not.toMatch(overclaim);
+    }
+    expect(shortFingerprint('0123456789abcdef'.repeat(4))).toBe('0123 4567 89ab');
+  });
+
+  it('is the same view as the working copy: nothing of the copy is decided twice', () => {
+    // A frozen copy and a working copy of the same history lay out the same sections.
+    const sections = (html: string) => [...html.matchAll(/<h2>([\s\S]*?)<\/h2>/g)].map((m) => m[1]);
+    expect(sections(draw(mark()))).toEqual(sections(render(frozen)));
+  });
+});
+
+describe('the issued copy page', () => {
+  const page = () => readFileSync(join(HERE, 'copies', '[copyId]', 'page.tsx'), 'utf8');
+
+  it("reprints through the shared view, with the copy's number, recipient and fingerprint", () => {
+    const source = page();
+    expect(source).toMatch(/import \{ HistoryView \} from '\.\.\/\.\.\/history-view';/);
+    expect(source).toMatch(/fingerprint: data\.contentSha256/);
+    expect(source).toMatch(/recipient: data\.recipient/);
+    expect(source).toMatch(/copyNo: data\.copyNo/);
+  });
+
+  it('opens a copy once per request: the title and the page share one logged opening', () => {
+    const source = page();
+    expect(source).toMatch(/const load = cache\(/);
+    expect([...source.matchAll(/\bload\(([^)]*)\)/g)].map((m) => m[1])).toEqual(['id, copyId', 'id, copyId']);
+    expect(source.match(/\bfetchHistoryCopy\(/g) ?? []).toHaveLength(1);
+    // Opened under its case, so the register refuses a copy of another case before logging it.
+    expect(source).toMatch(/fetchHistoryCopy\(id, copyId\)/);
+  });
+
+  it("draws a copy that is not intact not at all, so the browser's own Print cannot put it on paper", () => {
+    const source = page();
+    // The not-intact banner comes first; the view is drawn only in a branch after it.
+    const notIntact = source.indexOf('!data.intact ? (');
+    const view = source.indexOf('<HistoryView');
+    expect(notIntact).toBeGreaterThan(0);
+    expect(view).toBeGreaterThan(notIntact);
+    expect(source.match(/<HistoryView\b/g) ?? []).toHaveLength(1);
+    expect(source).toMatch(/const shown = readable && !\(data instanceof ApiError\) && data\.intact;/);
+    expect(source).toMatch(/<PrintButton disabled=\{!shown\} \/>/);
+  });
+
+  it('is linked from the case page and the issue form with prefetch off, since an opening is logged', () => {
+    const casePage = readFileSync(join(process.cwd(), 'app', 'cases', '[id]', 'page.tsx'), 'utf8');
+    const form = readFileSync(join(HERE, 'issue-copy.tsx'), 'utf8');
+    for (const source of [casePage, form]) {
+      const links = [...source.matchAll(/<PendingLink[^>]*history\/copies[^>]*>/g)].map((m) => m[0]);
+      expect(links.length).toBeGreaterThan(0);
+      for (const l of links) expect(l).toContain('prefetch={false}');
+    }
+  });
+
+  it('does not refresh the page after issuing: drawing the Case history again would log a generation', () => {
+    const form = readFileSync(join(HERE, 'issue-copy.tsx'), 'utf8');
+    expect(form).not.toMatch(/\.refresh\(/);
+  });
+
+  it('sends the office copy outside only when the officer ticks that it should', () => {
+    const form = readFileSync(join(HERE, 'issue-copy.tsx'), 'utf8');
+    expect(form).toMatch(/outsideOfficeCopyConfirmed: outsideOffice && officeOutside/);
+    expect(form).toContain('Send the office copy, with phone numbers, addresses and my remarks, to someone outside the Council');
+  });
+
+  it('sends the question only in the body of the issue, never in an address or storage', () => {
+    const form = readFileSync(join(HERE, 'issue-copy.tsx'), 'utf8');
+    expect(form).not.toMatch(/localStorage|sessionStorage|indexedDB|URLSearchParams|searchParams/);
+    expect(form).toMatch(/question: committeeCopy && question \? question : null/);
+  });
+});
+
+// ─── A reprint is the copy that went out ─────────────────────────────────────
+
+/**
+ * An issued copy is frozen as data (its snapshot); the furniture around it - section titles,
+ * footer, notes, appendix wording, dates - is laid out by this view on every reprint. So a
+ * change to the view changes every reprint of every copy already issued. These pin it: two
+ * frozen copies, checked in as the register would keep them, must reprint exactly as the
+ * checked-in markup. If one fails, the change reaches copies that have already gone out:
+ * either keep the old layout for copies of the old format (and raise HISTORY_FORMAT for the
+ * new one, with a renderer kept for every format already issued), or, if the change is one
+ * an old copy may carry, update the markup deliberately (vitest -u). Plan section 2.7.
+ */
+describe('a reprint of an issued copy', () => {
+  const GOLDEN = join(HERE, '__golden__');
+  const frozen = (name: string) => JSON.parse(readFileSync(join(GOLDEN, name), 'utf8')) as CaseHistory;
+  const reprint = (history: CaseHistory, issued: IssuedMark, extra: { question?: string; ticked?: { complaint: boolean; letters: boolean }; issuedBy: string | null }) =>
+    renderToStaticMarkup(
+      createElement(HistoryView, {
+        history,
+        reference: 4321,
+        generatedOn: '2026-11-17',
+        generatedBy: extra.issuedBy,
+        ticked: extra.ticked,
+        issued,
+        // As the copy page passes the stored question.
+        question: extra.question
+          ? createElement('p', { className: 'history-question' }, createElement('strong', null, 'The committee is asked:'), ' ', extra.question)
+          : undefined,
+      }),
+    );
+
+  it('is a history this version can still lay out, with the fingerprint it was issued with', () => {
+    const committee = frozen('frozen-committee.json');
+    const officeCopy = frozen('frozen-office.json');
+    for (const h of [committee, officeCopy]) {
+      expect(caseHistorySchema.safeParse(h).success).toBe(true);
+      expect(h.format).toBe(HISTORY_FORMAT);
+    }
+    // The fingerprint of a frozen copy never changes: canonicalJson and SHA-256 are pinned.
+    expect(fingerprintOf(committee)).toBe(COMMITTEE_FINGERPRINT);
+    expect(fingerprintOf(officeCopy)).toBe(OFFICE_FINGERPRINT);
+  });
+
+  it('a committee copy issued to a member reprints exactly as it was laid out', async () => {
+    const h = frozen('frozen-committee.json');
+    const html = reprint(
+      h,
+      { copyNo: 'KSDC/CH/2026-27/0007', purpose: 'committee', recipient: 'Dr. Asha Rao', fingerprint: fingerprintOf(h), replacesCopyNo: 'KSDC/CH/2026-27/0003', replacementReason: 'The first had the wrong question' },
+      { question: 'Whether the crown was fitted with due care.', issuedBy: 'Test Officer' },
+    );
+    await expect(html).toMatchFileSnapshot(join(GOLDEN, 'issued-committee.html'));
+  });
+
+  it('an office copy issued for the file, with both appendices, reprints exactly as it was laid out', async () => {
+    const h = frozen('frozen-office.json');
+    const html = reprint(
+      h,
+      { copyNo: 'KSDC/CH/2026-27/0008', purpose: 'office_record', recipient: 'The case file', fingerprint: fingerprintOf(h), replacesCopyNo: null, replacementReason: null },
+      { ticked: { complaint: true, letters: true }, issuedBy: 'Test Officer' },
+    );
+    await expect(html).toMatchFileSnapshot(join(GOLDEN, 'issued-office.html'));
   });
 });

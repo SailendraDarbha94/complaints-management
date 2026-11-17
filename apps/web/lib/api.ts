@@ -2,7 +2,10 @@ import { cookies } from 'next/headers';
 import { errorMessageOf } from './error-message';
 import type {
   CaseHistory,
+  CommitteeMemberChoice,
   HistoryCopy,
+  IssuedCopySummary,
+  OpenedIssuedCopy,
   MailSuggestionConfidence,
   MailSuggestionDecision,
   MailSuggestionStatus,
@@ -472,6 +475,29 @@ export function fetchCaseHistory(id: string, request: HistoryRequest): Promise<H
   if (request.copy === 'office' && request.complaint) q.set('complaint', '1');
   if (request.copy === 'office' && request.letters) q.set('letters', '1');
   return get<HistoryResponse>(`/cases/${encodeURIComponent(id)}/history?${q.toString()}`);
+}
+
+/** The numbered copies issued of a case, and the committee members who may be issued one. */
+export interface HistoryCopiesResponse {
+  copies: IssuedCopySummary[];
+  /** Current members with an active account, by name: offered for one copy each. */
+  members: CommitteeMemberChoice[];
+}
+
+/** GET /v1/cases/{id}/history/copies. Lists copies; reads none of their contents. */
+export function fetchHistoryCopies(caseId: string): Promise<HistoryCopiesResponse> {
+  return get<HistoryCopiesResponse>(`/cases/${encodeURIComponent(caseId)}/history/copies`);
+}
+
+/**
+ * One issued copy, frozen as issued, with whether it is intact and how many changes have
+ * been recorded on the case since. Every call is logged (EXPORT_REOPENED), so it is
+ * fetched only when the copy's page is actually opened, never on a prefetch. Opened under
+ * its case: a copy of another case is refused before the opening is logged.
+ */
+export function fetchHistoryCopy(caseId: string, copyId: string): Promise<OpenedIssuedCopy> {
+  const q = new URLSearchParams({ case: caseId });
+  return get<OpenedIssuedCopy>(`/history-copies/${encodeURIComponent(copyId)}?${q.toString()}`);
 }
 
 export function fetchTemplates(): Promise<{ templates: TemplateRow[] }> {

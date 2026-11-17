@@ -5,6 +5,7 @@ import { TokenService } from './modules/auth/token.service.js';
 import { CaseIntakeService } from './modules/cases/case-intake.service.js';
 import { RespondentService } from './modules/cases/respondent.service.js';
 import { CaseLifecycleService } from './modules/cases/case-lifecycle.service.js';
+import { CaseHistoryCopyService } from './modules/cases/case-history-copy.service.js';
 import { CorrespondenceService } from './modules/correspondence/correspondence.service.js';
 import { DocumentsService } from './modules/documents/documents.service.js';
 import { FollowupService } from './modules/followups/followup.service.js';
@@ -45,6 +46,8 @@ export interface Services {
   intake: CaseIntakeService;
   respondents: RespondentService;
   lifecycle: CaseLifecycleService;
+  /** Numbered, frozen copies of the Case history (step 4 of docs/case-history-plan.md). */
+  historyCopies: CaseHistoryCopyService;
   correspondence: CorrespondenceService;
   documents: DocumentsService;
   register: RegisterService;
@@ -151,6 +154,7 @@ export async function getServices(): Promise<Services> {
     intake,
     respondents,
     lifecycle,
+    historyCopies: new CaseHistoryCopyService(),
     correspondence: correspondenceService,
     documents: documentsService,
     register: new RegisterService(),

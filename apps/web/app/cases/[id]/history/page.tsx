@@ -4,9 +4,18 @@ import { cache } from 'react';
 import type { HistoryCopy } from '@ksdc/contracts';
 import { officerOnly } from '@/app/components/officer-only';
 import { PendingLink } from '@/app/components/pending-link';
-import { ApiError, fetchCaseHistory, isUnauthorized, type HistoryResponse } from '@/lib/api';
+import {
+  ApiError,
+  PUBLIC_API_URL,
+  fetchCaseHistory,
+  fetchHistoryCopies,
+  isUnauthorized,
+  type HistoryCopiesResponse,
+  type HistoryResponse,
+} from '@/lib/api';
 import { CommitteeQuestion, HistoryWorkbench } from './controls';
 import { HistoryView } from './history-view';
+import { IssueCopy } from './issue-copy';
 import './history.css';
 
 export const dynamic = 'force-dynamic';
@@ -78,7 +87,13 @@ export default async function CaseHistoryPage({
   const data = await load(id, r.copy, r.complaint, r.letters);
   if (data instanceof ApiError && isUnauthorized(data)) redirect('/signin');
   if (data instanceof ApiError && data.status >= 500) throw data;
+  // For "Issue a numbered copy": the members to tick, and the copies one may replace. Only
+  // when the copy itself was made: a refused copy cannot be issued either.
+  const issued: HistoryCopiesResponse | null = data instanceof ApiError ? null : await fetchHistoryCopies(id);
 
+  // The copy drawn below, which the officer reads: an issue from this page names it, and is
+  // refused if the case has changed since.
+  const drawnAt = data instanceof ApiError ? null : data.reference;
   const caseNumber = data instanceof ApiError ? null : data.history.header.caseNumber;
   const cancelled = data instanceof ApiError ? false : data.history.header.cancelled;
 
@@ -107,6 +122,23 @@ export default async function CaseHistoryPage({
         complaint={r.complaint}
         letters={r.letters}
         cancelled={cancelled}
+        issue={
+          issued &&
+          drawnAt !== null && (
+            // Starts afresh when the copy is switched: a committee copy's purpose is the committee.
+            <IssueCopy
+              key={r.copy}
+              caseId={id}
+              apiUrl={PUBLIC_API_URL}
+              copy={r.copy}
+              complaint={r.complaint}
+              letters={r.letters}
+              members={issued.members}
+              copies={issued.copies}
+              drawnAt={drawnAt}
+            />
+          )
+        }
       >
         {data instanceof ApiError ? (
           // A refusal in the register's own words: a committee copy of a cancelled case,

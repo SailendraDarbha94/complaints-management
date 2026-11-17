@@ -1,0 +1,206 @@
+{
+  "format": 1,
+  "copy": "office",
+  "caseId": "case-1",
+  "header": {
+    "councilName": "Karnataka State Dental Council",
+    "councilAddress": [
+      "12 Council Road",
+      "Bengaluru 560001"
+    ],
+    "caseNumber": "KSDC/COMP/2026-27/0042",
+    "registerSlNo": 42,
+    "kindWords": "Patient complaint",
+    "isEthics": false,
+    "fiscalYear": "2026-27",
+    "summary": "Crown came off within a week",
+    "noComplainant": null,
+    "intakeSource": "Email",
+    "referredBy": null,
+    "referenceNo": null,
+    "referrerDueOn": null,
+    "state": "Awaiting the respondent’s reply",
+    "closureNote": null,
+    "remarks": "The bill looks altered",
+    "cancelled": false
+  },
+  "bands": [],
+  "summary": [
+    {
+      "key": "receipt",
+      "text": "The complaint was received by email on 5 Oct 2026.",
+      "committee": "The complaint was received by email on 5 Oct 2026.",
+      "refs": []
+    }
+  ],
+  "parties": [
+    {
+      "role": "complainant",
+      "roleWords": "Complainant",
+      "name": "ಕವಿತ ದೇವಿ",
+      "confidential": false,
+      "mobile": "98450 12345",
+      "email": "kdevi@example.in",
+      "addressLines": [
+        "7 Secret Lane"
+      ],
+      "ageSex": null,
+      "note": null
+    },
+    {
+      "role": "informant",
+      "roleWords": "Informant",
+      "name": "Sri Hidden Witness",
+      "confidential": true,
+      "mobile": null,
+      "email": null,
+      "addressLines": [],
+      "ageSex": null,
+      "note": null
+    }
+  ],
+  "respondents": [
+    {
+      "id": "r1",
+      "name": "Dr. P. Shetty",
+      "isEstablishment": false,
+      "registrationNo": "KA-1",
+      "clinic": null,
+      "position": "Notice 1 sent on 10 Oct 2026; no reply logged.",
+      "notices": [
+        {
+          "seqNo": 1,
+          "day": "2026-10-10",
+          "mark": "",
+          "how": "by speed post",
+          "letter": "Notice to the respondent",
+          "despatchNo": "OUT/7",
+          "proof": "proof of service: none recorded in this system",
+          "repliedOn": null
+        }
+      ],
+      "threshold": null,
+      "exParteReason": null,
+      "droppedReason": null
+    }
+  ],
+  "explanations": {
+    "papers": [
+      {
+        "id": "d1",
+        "documentClass": "respondent_explanation",
+        "kindWords": "Respondent's explanation",
+        "title": null,
+        "filename": "reply.pdf",
+        "addedOn": "2026-10-20",
+        "pages": 14,
+        "verbatim": true,
+        "provenance": "upload",
+        "provenanceWords": null,
+        "original": null
+      }
+    ],
+    "noExplanation": false,
+    "unconfirmedByEmail": 2
+  },
+  "timeline": [
+    {
+      "type": "entry",
+      "id": "m:1",
+      "kind": "event",
+      "day": "2026-10-05",
+      "mark": "†",
+      "text": "Complaint received by email",
+      "details": [],
+      "note": null,
+      "noteSource": null,
+      "enteredOn": "2026-10-09",
+      "by": "Test Officer",
+      "committee": true,
+      "respondentId": null
+    },
+    {
+      "type": "gap",
+      "from": "2026-10-05",
+      "to": "2027-01-05",
+      "held": false,
+      "days": 92,
+      "text": "3 months with nothing recorded"
+    },
+    {
+      "type": "entry",
+      "id": "f:1",
+      "kind": "reminder",
+      "day": "2027-01-05",
+      "mark": "",
+      "text": "Reminder: ring the complainant",
+      "details": [],
+      "note": null,
+      "noteSource": null,
+      "enteredOn": null,
+      "by": null,
+      "committee": false,
+      "respondentId": null
+    }
+  ],
+  "letters": [
+    {
+      "id": "l1",
+      "day": "2026-10-06",
+      "direction": "out",
+      "kindWords": "Request for documents",
+      "subject": "Documents required",
+      "party": "Kavitha Devi",
+      "despatch": "OUT/1 on 6 Oct 2026",
+      "copy": "Copy on file, emailed 6 Oct 2026",
+      "body": "Please send the bills."
+    }
+  ],
+  "papers": [
+    {
+      "id": "d1",
+      "documentClass": "respondent_explanation",
+      "kindWords": "Respondent's explanation",
+      "title": null,
+      "filename": "reply.pdf",
+      "addedOn": "2026-10-20",
+      "pages": 14,
+      "verbatim": true,
+      "provenance": "upload",
+      "provenanceWords": null,
+      "original": null
+    }
+  ],
+  "withdrawn": {
+    "count": 1,
+    "reasons": [
+      "Belongs to another case"
+    ]
+  },
+  "reminders": [
+    {
+      "id": "f1",
+      "openedOn": "2027-01-05",
+      "text": "Reminder: ring the complainant"
+    }
+  ],
+  "rti": [],
+  "notes": [
+    {
+      "text": "Dates marked † are taken from the physical register.",
+      "office": true,
+      "committee": true
+    },
+    {
+      "text": "The dentist's explanation and the expert report are listed here, not reproduced. Read them in full.",
+      "office": false,
+      "committee": true
+    }
+  ],
+  "complaint": {
+    "from": "Kavitha Devi <kdevi@example.in>",
+    "subject": "Complaint",
+    "sent": "5 Oct 2026",
+    "body": "ಕ್ರೌನ್ ಬಿದ್ದಿದೆ"
+  }
+}

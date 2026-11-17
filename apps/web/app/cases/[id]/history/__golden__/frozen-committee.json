@@ -1,0 +1,164 @@
+{
+  "format": 1,
+  "copy": "committee",
+  "caseId": "case-1",
+  "header": {
+    "councilName": "Karnataka State Dental Council",
+    "councilAddress": [
+      "12 Council Road",
+      "Bengaluru 560001"
+    ],
+    "caseNumber": "KSDC/COMP/2026-27/0042",
+    "registerSlNo": 42,
+    "kindWords": "Patient complaint",
+    "isEthics": false,
+    "fiscalYear": "2026-27",
+    "summary": "Crown came off within a week",
+    "noComplainant": null,
+    "intakeSource": "Email",
+    "referredBy": null,
+    "referenceNo": null,
+    "referrerDueOn": null,
+    "state": "Awaiting the respondent’s reply",
+    "closureNote": null,
+    "remarks": null,
+    "cancelled": false
+  },
+  "bands": [],
+  "summary": [
+    {
+      "key": "receipt",
+      "text": "The complaint was received by email on 5 Oct 2026.",
+      "committee": "The complaint was received by email on 5 Oct 2026.",
+      "refs": []
+    }
+  ],
+  "parties": [
+    {
+      "role": "complainant",
+      "roleWords": "Complainant",
+      "name": "ಕವಿತ ದೇವಿ",
+      "confidential": false,
+      "mobile": null,
+      "email": null,
+      "addressLines": [],
+      "ageSex": null,
+      "note": null
+    },
+    {
+      "role": "informant",
+      "roleWords": "Informant",
+      "name": "Informant (confidential)",
+      "confidential": true,
+      "mobile": null,
+      "email": null,
+      "addressLines": [],
+      "ageSex": null,
+      "note": null
+    }
+  ],
+  "respondents": [
+    {
+      "id": "r1",
+      "name": "Dr. P. Shetty",
+      "isEstablishment": false,
+      "registrationNo": "KA-1",
+      "clinic": null,
+      "position": "Notice 1 sent on 10 Oct 2026; no reply logged.",
+      "notices": [
+        {
+          "seqNo": 1,
+          "day": "2026-10-10",
+          "mark": "",
+          "how": "by speed post",
+          "letter": null,
+          "despatchNo": null,
+          "proof": "proof of service: none recorded in this system",
+          "repliedOn": null
+        }
+      ],
+      "threshold": null,
+      "exParteReason": null,
+      "droppedReason": null
+    }
+  ],
+  "explanations": {
+    "papers": [
+      {
+        "id": "d1",
+        "documentClass": "respondent_explanation",
+        "kindWords": "Respondent's explanation",
+        "title": null,
+        "filename": "",
+        "addedOn": "2026-10-20",
+        "pages": 14,
+        "verbatim": true,
+        "provenance": "upload",
+        "provenanceWords": null,
+        "original": null
+      }
+    ],
+    "noExplanation": false,
+    "unconfirmedByEmail": 2
+  },
+  "timeline": [
+    {
+      "type": "entry",
+      "id": "m:1",
+      "kind": "event",
+      "day": "2026-10-05",
+      "mark": "†",
+      "text": "Complaint received by email",
+      "details": [],
+      "note": null,
+      "noteSource": null,
+      "enteredOn": null,
+      "by": null,
+      "committee": true,
+      "respondentId": null
+    },
+    {
+      "type": "gap",
+      "from": "2026-10-05",
+      "to": "2027-01-05",
+      "held": false,
+      "days": 92,
+      "text": "3 months with nothing recorded"
+    }
+  ],
+  "letters": [],
+  "papers": [
+    {
+      "id": "d1",
+      "documentClass": "respondent_explanation",
+      "kindWords": "Respondent's explanation",
+      "title": null,
+      "filename": "",
+      "addedOn": "2026-10-20",
+      "pages": 14,
+      "verbatim": true,
+      "provenance": "upload",
+      "provenanceWords": null,
+      "original": null
+    }
+  ],
+  "withdrawn": {
+    "count": 0,
+    "reasons": []
+  },
+  "reminders": [],
+  "rti": [],
+  "notes": [
+    {
+      "text": "Dates marked † are taken from the physical register.",
+      "office": false,
+      "committee": true
+    },
+    {
+      "text": "The dentist's explanation and the expert report are listed here, not reproduced. Read them in full.",
+      "office": false,
+      "committee": true
+    }
+  ],
+  "complaint": null
+}

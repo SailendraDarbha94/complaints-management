@@ -100,6 +100,86 @@
   margin-top: 8px;
 }
 
+/* ── Issuing a numbered copy, and an issued copy reopened (screen only) ─── */
+
+.history .history-issue {
+  flex-direction: column;
+  gap: 10px;
+}
+.history .history-issue-head h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+.history .history-issue-form {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+.history .history-issue-what {
+  margin: 0;
+  font-size: 13.5px;
+}
+.history .history-question-box input,
+.history .history-question-box select {
+  font: inherit;
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 6px 8px;
+  width: 100%;
+}
+.history .history-members {
+  max-width: none;
+}
+.history .history-caution {
+  border-left: 3px solid var(--amber);
+  padding-left: 8px;
+}
+/* The tick box that sends the office copy outside: laid out as the choices above are. */
+.history label.history-caution {
+  font-size: 13.5px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  align-items: baseline;
+}
+.history label.history-caution .history-hint {
+  grid-column: 2;
+}
+.history .history-issued-now {
+  border-left: 3px solid var(--moss);
+  background: var(--moss-soft);
+  padding: 6px 10px;
+  font-size: 13.5px;
+}
+.history .history-issued-now p {
+  margin: 0 0 4px;
+}
+.history .history-issued-facts {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 360px;
+  font-size: 13.5px;
+}
+.history .history-issued-facts p {
+  margin: 0;
+}
+.history .history-intact {
+  color: var(--moss);
+}
+.history .history-not-intact {
+  color: var(--seal);
+  font-weight: 600;
+}
+/* Sixty-four hex digits with nowhere to break would run off the paper. */
+.history .history-fingerprint {
+  overflow-wrap: anywhere;
+}
+
 /* ── The copy ───────────────────────────────────────────────────────────── */
 
 .history .history-doc {

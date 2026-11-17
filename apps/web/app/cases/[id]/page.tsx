@@ -1,10 +1,17 @@
 import { notFound, redirect } from 'next/navigation';
-import { DATE_MARK_NOTES, formatDay, type TimelineItem } from '@ksdc/contracts';
+import {
+  DATE_MARK_NOTES,
+  ISSUED_COPY_PURPOSE_WORDS,
+  formatDay,
+  type IssuedCopySummary,
+  type TimelineItem,
+} from '@ksdc/contracts';
 import { officerOnly } from '@/app/components/officer-only';
 import { PendingLink } from '@/app/components/pending-link';
 import {
   PUBLIC_API_URL,
   fetchCase,
+  fetchHistoryCopies,
   isUnauthorized,
   type CaseDetail,
   type CaseMail,
@@ -54,6 +61,9 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
     throw err;
   }
   if (!data.case) notFound();
+  // The numbered copies issued of its history: who each went to, and why. Contents stay in
+  // the register until a copy is opened.
+  const { copies: issuedCopies } = await fetchHistoryCopies(id);
 
   const c = data.case;
   const complainant = data.parties.find((p) => p.role === 'complainant');
@@ -339,6 +349,10 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
             )}
           </Section>
 
+          <Section title="Issued copies">
+            <IssuedCopies caseId={c.id} copies={issuedCopies} />
+          </Section>
+
           <Section title="Chronology">
             <Chronology items={data.chronology} />
           </Section>
@@ -581,5 +595,44 @@ function Chronology({ items }: { items: TimelineItem[] }) {
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * The numbered copies issued of the case's history (step 4), oldest first: each one's
+ * number, who it went to and why, and what it replaced or was replaced by. A number opens
+ * the copy exactly as it was issued, to print again; opening one is logged, so the links
+ * are not prefetched.
+ */
+function IssuedCopies({ caseId, copies }: { caseId: string; copies: IssuedCopySummary[] }) {
+  if (copies.length === 0) {
+    return (
+      <p className="muted">
+        None yet. Anything that leaves your desk goes as a numbered copy: open the Case history and issue one there.
+      </p>
+    );
+  }
+  return (
+    <ul className="plain">
+      {copies.map((h) => (
+        <li key={h.id} className="followup-row">
+          <span>
+            <PendingLink className="case-link mono" prefetch={false} href={`/cases/${caseId}/history/copies/${h.id}`}>
+              {h.copyNo}
+            </PendingLink>{' '}
+            for {h.recipient}
+            <span className="meta">
+              {ISSUED_COPY_PURPOSE_WORDS[h.purpose]} · {h.copy === 'committee' ? 'committee copy' : 'office copy'}
+              {h.replacesCopyNo && ` · replaces ${h.replacesCopyNo}${h.replacementReason ? `: ${h.replacementReason}` : ''}`}
+              {h.replacedByCopyNo && ` · replaced by ${h.replacedByCopyNo}`}
+            </span>
+          </span>
+          <span className="mono muted">
+            issued {formatDay(h.issuedOn)}
+            {h.issuedBy ? ` by ${h.issuedBy}` : ''}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

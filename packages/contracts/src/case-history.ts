@@ -254,3 +254,80 @@ export interface HistoryCopyOptions {
   /** Appendix B, the letter texts, on the office copy. Off unless asked for. */
   letters?: boolean;
 }
+
+// ─── Issued copies (step 4) ──────────────────────────────────────────────────
+
+/**
+ * Why a numbered copy was issued. Every copy that leaves the officer's desk is issued to a
+ * named person for one of these (decision 4): the office's own file, a member of the
+ * committee, or someone outside the Council. A copy for someone outside defaults to the
+ * committee copy's content; the officer still decides what may go out.
+ */
+export const ISSUED_COPY_PURPOSES = ['office_record', 'committee', 'outside'] as const;
+export const issuedCopyPurposeSchema = z.enum(ISSUED_COPY_PURPOSES);
+export type IssuedCopyPurpose = z.infer<typeof issuedCopyPurposeSchema>;
+
+export const ISSUED_COPY_PURPOSE_WORDS: Record<IssuedCopyPurpose, string> = {
+  office_record: "For the office's own file",
+  committee: 'For a member of the committee',
+  outside: 'For someone outside the Council',
+};
+
+/** The numbering series of issued copies: KSDC/CH/2026-27/0001. */
+export const CASE_HISTORY_SERIES = 'CASE_HISTORY';
+export const CASE_HISTORY_NUMBER_PREFIX = 'CH';
+
+/**
+ * Whether two typed recipients are the same person, as a replacement needs: the same words,
+ * whatever the case, spacing, full stops or commas ("Dr Asha  Rao" and "dr. asha rao"). A
+ * replacement goes to the person the copy it replaces went to; a copy for anyone else is a
+ * new copy, not a replacement.
+ */
+export function sameRecipient(a: string, b: string): boolean {
+  const key = (s: string) => s.toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  return key(a) === key(b);
+}
+
+/** One issued copy, as the case page and the Case history page list them. No contents. */
+export interface IssuedCopySummary {
+  id: string;
+  caseFileId: string;
+  copyNo: string;
+  copy: HistoryCopy;
+  purpose: IssuedCopyPurpose;
+  recipient: string;
+  /** Set on a per-member committee copy: the member's account. */
+  recipientUserId: string | null;
+  /** Office copy: whether the complaint and the letters in full were ticked. */
+  complaint: boolean;
+  letters: boolean;
+  /** The council-local day it was issued (YYYY-MM-DD). */
+  issuedOn: string;
+  issuedBy: string | null;
+  contentSha256: string;
+  replacesCopyNo: string | null;
+  replacementReason: string | null;
+  /** The later copy that replaced this one, if any. */
+  replacedByCopyNo: string | null;
+}
+
+/** A current committee member with an active account, offered for a per-member copy. */
+export interface CommitteeMemberChoice {
+  userId: string;
+  name: string;
+}
+
+/** An issued copy opened again: what was frozen, and how the record has moved since. */
+export interface OpenedIssuedCopy extends IssuedCopySummary {
+  question: string | null;
+  options: { complaint: boolean; letters: boolean };
+  formatVersion: number;
+  /** The frozen history, exactly as issued. */
+  snapshot: CaseHistory;
+  /** The audit chain's number for the issue, printed as "Reference R-<n>". */
+  reference: number;
+  /** The stored contents still give the fingerprint recorded when the copy was issued. */
+  intact: boolean;
+  /** Changes recorded on the case since the copy was issued (see CaseHistoryCopyService). */
+  changesSince: number;
+}

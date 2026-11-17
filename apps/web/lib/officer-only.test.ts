@@ -125,6 +125,8 @@ const officerOnly = all.filter((e) => {
 const MUST_BE_OFFICER_ONLY = [
   'cases/[id]:GET',
   'cases/[id]/history:GET', // the office copy carries every contact detail and the remarks
+  'cases/[id]/history/copies:GET', // who each numbered copy went to, and the committee's names
+  'history-copies/[id]:GET', // a frozen copy, the office copy's contact details and all
   'intake:GET',
   'intake/[id]:GET',
   'queue:GET',
