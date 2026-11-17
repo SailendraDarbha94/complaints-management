@@ -1,10 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { SERVICE_MODES } from '@ksdc/contracts';
+import { DATE_SOURCES, SERVICE_MODES, type DateSource } from '@ksdc/contracts';
 import { BusyButton } from '@/app/components/busy-button';
 import { useAction } from '@/app/components/use-action';
-import { SERVICE_MODE_LABEL, dayInputValue } from '@/lib/labels';
+import { caseEventRequestBody, noteTooLong } from '@/lib/case-event-request';
+import { REASON_MAX_LENGTH } from '@/lib/form-limits';
+import { DATE_SOURCE_LABEL, SERVICE_MODE_LABEL, dayInputValue } from '@/lib/labels';
 
 /**
  * What the officer can do to this case, right now.
@@ -36,6 +38,31 @@ const CLOSURE_REASONS = [
 /** These close the case, so the register needs a reason recorded against them. */
 const NEEDS_CLOSURE_REASON = new Set(['CLOSE']);
 
+/**
+ * Steps that need no reason but are the better for a few words, and where they print.
+ * Before this the form sent text only for a step that required it, so the committee's
+ * decision was recorded with none of its wording, though the register had always had
+ * room for it. Where the words print is said beside the box, because a note on a reply
+ * reaches the committee copy and a note on lifting a hold does not.
+ */
+const OPTIONAL_NOTE: Record<string, { label: string; placeholder: string; where: string }> = {
+  RECORD_DECISION: {
+    label: "The committee's decision, in its own words (if you have them)",
+    placeholder: 'As the resolution reads.',
+    where: 'Printed with the decision on the case history, the committee copy included.',
+  },
+  RESUME: {
+    label: 'Why the hold is lifted (if you want to say)',
+    placeholder: 'For example: the court has disposed of the matter.',
+    where: 'Printed on the office copy of the case history only.',
+  },
+  RECORD_RESPONDENT_REPLY: {
+    label: 'A note on the reply (if you want one)',
+    placeholder: 'For example: came by registered post; the original is on the file.',
+    where: 'Printed with the reply on the case history, the committee copy included.',
+  },
+};
+
 export function CaseActions({
   caseId,
   apiUrl,
@@ -51,6 +78,12 @@ export function CaseActions({
   const [reason, setReason] = useState('');
   const [closureReason, setClosureReason] = useState<string>('withdrawn');
   const [respondentId, setRespondentId] = useState<string>(respondents[0]?.id ?? '');
+  // When the step happened, and how the officer knows. Today is the usual answer, so it is
+  // the default; it is asked because a step typed in from the paper register, or a week
+  // late, would otherwise carry the day the button was pressed, and the case history
+  // would print that as the day it happened.
+  const [happenedOn, setHappenedOn] = useState<string>(() => dayInputValue(null));
+  const [dateSource, setDateSource] = useState<DateSource>('recorded');
   // For a notice sent outside the software: when it went and how. Today, in the Council's
   // own calendar, is the usual answer; it is asked rather than assumed because the date is
   // what the dentist's reply deadline runs from.
@@ -69,6 +102,8 @@ export function CaseActions({
     setReason('');
     action.setError(null);
     setRespondentId(respondents[0]?.id ?? '');
+    setHappenedOn(dayInputValue(null));
+    setDateSource('recorded');
     setSentOn(dayInputValue(null));
     setServiceMode('');
   }
@@ -78,16 +113,29 @@ export function CaseActions({
     if (!open) return;
 
     const event = open.event;
-    const body: Record<string, unknown> = {};
-    if (open.requiresReason) body.reason = reason;
-    // needsRespondent, not scope: ISSUE_RESPONDENT_NOTICE is case-scoped but is still
-    // served on one dentist, and this form has always shown a picker for it. Keying on
-    // scope meant the picked dentist was collected and then thrown away.
-    if (needsRespondent) body.caseRespondentId = respondentId;
-    if (NEEDS_CLOSURE_REASON.has(event)) body.closureReason = closureReason;
-    // The engine moves the notice count only on the officer's word that the notice went
-    // out, and when. Without this the button was refused every time.
-    if (event === 'ISSUE_RESPONDENT_NOTICE') body.notice = { serviceMode, sentAt: sentOn };
+    const body = caseEventRequestBody(
+      {
+        event,
+        requiresReason: open.requiresReason,
+        takesNote: Boolean(OPTIONAL_NOTE[event]),
+        needsRespondent,
+        needsClosureReason: NEEDS_CLOSURE_REASON.has(event),
+        reason,
+        respondentId,
+        closureReason,
+        dateSource,
+        happenedOn,
+        sentOn,
+        serviceMode,
+      },
+      dayInputValue(null),
+    );
+    // Said here, beside the form, rather than cut short by the box: see noteTooLong.
+    const tooLong = noteTooLong(body);
+    if (tooLong) {
+      action.setError(tooLong);
+      return;
+    }
 
     action.run(
       async () => {
@@ -110,6 +158,33 @@ export function CaseActions({
   }
 
   const needsRespondent = open?.scope === 'respondent' || open?.event === 'ISSUE_RESPONDENT_NOTICE';
+  const optionalNote = open && !open.requiresReason ? OPTIONAL_NOTE[open.event] : undefined;
+
+  // No maxlength on the boxes: a browser cuts pasted text at it without a word, and the cut
+  // text is what would print. The count is shown instead, and submit() refuses a longer
+  // text out loud (the route refuses it too).
+  const characterCount = (
+    <p className={reason.length > REASON_MAX_LENGTH ? 'form-error' : 'form-note'}>
+      {reason.length.toLocaleString('en-IN')} of {REASON_MAX_LENGTH.toLocaleString('en-IN')} characters
+    </p>
+  );
+
+  const howDoYouKnow = (
+    <label>
+      How do you know?
+      <select
+        value={dateSource}
+        disabled={action.pending}
+        onChange={(ev) => setDateSource(ev.target.value as DateSource)}
+      >
+        {DATE_SOURCES.map((source) => (
+          <option key={source} value={source}>
+            {DATE_SOURCE_LABEL[source]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   return (
     <section className="panel">
@@ -196,8 +271,26 @@ export function CaseActions({
                 />
               </label>
             )}
+            {open.requiresReason && characterCount}
 
-            {open.event === 'ISSUE_RESPONDENT_NOTICE' && (
+            {optionalNote && (
+              <>
+                <label>
+                  {optionalNote.label}
+                  <textarea
+                    value={reason}
+                    onChange={(ev) => setReason(ev.target.value)}
+                    rows={3}
+                    disabled={action.pending}
+                    placeholder={optionalNote.placeholder}
+                  />
+                </label>
+                {characterCount}
+                <p className="form-note">{optionalNote.where}</p>
+              </>
+            )}
+
+            {open.event === 'ISSUE_RESPONDENT_NOTICE' ? (
               <>
                 <label>
                   Date it went out
@@ -212,6 +305,8 @@ export function CaseActions({
                     onChange={(ev) => setSentOn(ev.target.value)}
                   />
                 </label>
+
+                {howDoYouKnow}
 
                 <label>
                   How it was sent
@@ -240,6 +335,34 @@ export function CaseActions({
                   instead: draft it there, send it, and confirm it from there.
                 </p>
               </>
+            ) : (
+              <>
+                <label>
+                  When did this happen?
+                  <input
+                    type="date"
+                    value={happenedOn}
+                    // Today in the Council's calendar: nothing can be recorded as having
+                    // happened on a day that has not come yet.
+                    max={dayInputValue(null)}
+                    required
+                    disabled={action.pending}
+                    onChange={(ev) => setHappenedOn(ev.target.value)}
+                  />
+                </label>
+
+                {howDoYouKnow}
+              </>
+            )}
+
+            {dateSource !== 'recorded' && (
+              <p className="form-note">
+                The case history marks this date{' '}
+                {dateSource === 'from_physical_register'
+                  ? '† (taken from the paper register)'
+                  : '‡ (your estimate)'}
+                , so nobody reading it later takes it for a date recorded on the day.
+              </p>
             )}
 
             {action.error && <p className="form-error">{action.error}</p>}

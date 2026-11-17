@@ -138,6 +138,12 @@ export async function loadCaseHistorySources(
       WHERE m.council_id = ${council}::uuid AND m.case_file_id = ${caseFileId}::uuid`),
     tx.execute<Row>(sql`
       SELECT h.id, h.event, h.from_state, h.to_state, h.reason, h.is_system, h.occurred_at,
+             h.date_source,
+             -- A row from before migration 0024 holds the moment the migration ran, not when
+             -- it was entered (the column was added with now() as its default). Such rows
+             -- are the ones nobody was asked about, date_source NULL; for them there is no
+             -- entry time, and the builder falls back to occurred_at.
+             CASE WHEN h.date_source IS NULL THEN NULL ELSE h.recorded_at END AS recorded_at,
              ${userName('u')} AS actor
       FROM case_state_history h LEFT JOIN app_user u ON u.id = h.actor_user_id
       WHERE h.council_id = ${council}::uuid AND h.case_file_id = ${caseFileId}::uuid`),
@@ -147,7 +153,7 @@ export async function loadCaseHistorySources(
     tx.execute<Row>(sql`
       SELECT co.id, co.kind, co.direction, co.subject,
              ${withLetterBodies ? sql`co.body` : sql`NULL::text`} AS body, co.to_name, co.from_email,
-             co.sent_at, co.received_at, co.despatch_no, co.despatch_date::text AS despatch_date,
+             co.sent_at, co.sent_date_source::text AS sent_date_source, co.received_at, co.despatch_no, co.despatch_date::text AS despatch_date,
              co.created_at,
              cm.id AS copy_mail_id, cm.emailed_at AS copy_emailed_at, cm.status AS copy_status
       FROM correspondence co
@@ -313,6 +319,8 @@ export async function loadCaseHistorySources(
       actor: text(h.actor),
       isSystem: Boolean(h.is_system),
       occurredAt: iso(h.occurred_at),
+      dateSource: (h.date_source as DateSource | null) ?? null,
+      recordedAt: isoOrNull(h.recorded_at),
     })),
     letters: letters.rows.map((l) => ({
       id: String(l.id),
@@ -323,6 +331,7 @@ export async function loadCaseHistorySources(
       toName: text(l.to_name),
       fromEmail: text(l.from_email),
       sentAt: isoOrNull(l.sent_at),
+      sentDateSource: (l.sent_date_source as DateSource | null) ?? null,
       receivedAt: isoOrNull(l.received_at),
       despatchNo: text(l.despatch_no),
       despatchDate: text(l.despatch_date),

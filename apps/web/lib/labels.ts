@@ -7,6 +7,7 @@ import {
   RTI_STATE_WORDS,
   SERVICE_MODE_WORDS,
   STATE_WORDS,
+  type DateSource,
   type MailSuggestionConfidence,
   type MailSuggestionDecision,
   type MailSuggestionStatus,
@@ -96,6 +97,16 @@ export const EVENT_LABEL: Record<string, string> = {
  * either form without a name.
  */
 export const SERVICE_MODE_LABEL: Record<ServiceMode, string> = SERVICE_MODE_WORDS;
+
+/**
+ * "How do you know?" - the officer's answer about a date, as the forms offer it. The case
+ * history marks the second with † and the third with ‡ (DATE_MARK in @ksdc/contracts).
+ */
+export const DATE_SOURCE_LABEL: Record<DateSource, string> = {
+  recorded: 'Recorded as it happened',
+  from_physical_register: 'From the paper register',
+  estimated_by_officer: 'My estimate',
+};
 
 export const CLOSURE_REASON_LABEL: Record<string, string> = CLOSURE_REASON_WORDS;
 

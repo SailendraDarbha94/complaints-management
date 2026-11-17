@@ -191,6 +191,12 @@ export class FollowupService {
       stages: readonly FollowupStage[];
       outcome: 'satisfied' | 'superseded';
       note?: string;
+      /**
+       * When the thing that closes them happened - the reply's own date, which may have been
+       * typed in days later. Defaults to now. The Case history dates a closed reminder by
+       * this, so it must agree with the step that closed it.
+       */
+      at?: Date;
     },
   ): Promise<number> {
     if (args.stages.length === 0) return 0;
@@ -198,7 +204,7 @@ export class FollowupService {
       .update(followUp)
       .set({
         status: args.outcome,
-        satisfiedAt: args.outcome === 'satisfied' ? new Date() : null,
+        satisfiedAt: args.outcome === 'satisfied' ? (args.at ?? new Date()) : null,
         satisfiedBy: args.outcome === 'satisfied' ? (ctx.userId ?? null) : null,
         resolutionNote: args.note ?? null,
       })

@@ -18,6 +18,7 @@ import { caseFile, party } from './cases.js';
 import {
   contactDirectionEnum,
   correspondenceKindEnum,
+  dateSourceEnum,
   documentClassEnum,
   documentStatusEnum,
 } from './enums.js';
@@ -126,6 +127,14 @@ export const correspondence = pgTable(
 
     /** Set by the officer's "I have sent this" click. THIS is what starts the clock. */
     sentAt: timestamp('sent_at', { withTimezone: true }),
+    /**
+     * How the officer knows the sent date (migration 0024): recorded as it happened, from
+     * the dispatch book, or their estimate. Written by markSent() for every letter, so a
+     * letter that moves nothing (an acknowledgement, a summons) still prints its mark. NULL
+     * on letters confirmed before 0024, which print unmarked; no default, so a writer that
+     * forgets leaves NULL rather than claiming "recorded".
+     */
+    sentDateSource: dateSourceEnum('sent_date_source'),
     receivedAt: timestamp('received_at', { withTimezone: true }),
 
     /**

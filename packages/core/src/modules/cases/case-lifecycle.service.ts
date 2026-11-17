@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
 import { caseFile, caseMilestone, caseRespondent, caseStateHistory, respondentNotice } from '@ksdc/db';
 import type {
@@ -11,7 +11,7 @@ import type {
   ServiceMode,
   WaitingOn,
 } from '@ksdc/contracts';
-import { availableEvents, resolveTarget, transitionFor, waitingOnFor } from '@ksdc/contracts';
+import { availableEvents, formatDay, resolveTarget, transitionFor, waitingOnFor } from '@ksdc/contracts';
 import type { EngineContext, FollowupService } from '../followups/followup.service.js';
 import { ConflictError, DomainError, NotFoundError } from '../../common/domain-error.js';
 import { CaseCancelledError } from './case-guard.js';
@@ -181,6 +181,8 @@ export class CaseLifecycleService {
 
     const occurredAt = input.occurredAt ?? new Date();
     const dateSource: DateSource = input.dateSource ?? 'recorded';
+    // Only a date that was given: "now" is never before the case arrived.
+    if (input.occurredAt) await this.assertNotBeforeReceipt(tx, ctx, current.id, input.occurredAt, current.createdAt);
     const target = resolveTarget(rule, current.state);
 
     // ── Respondent-scoped side effects ──────────────────────────────────────
@@ -271,6 +273,10 @@ export class CaseLifecycleService {
       actorUserId: ctx.userId ?? null,
       isSystem: rule.system ?? false,
       occurredAt,
+      // The officer's answer to "How do you know?". A step that writes milestones keeps it
+      // there too; for a hold, a resume or a drop this row is the only place it is kept
+      // (migration 0024), and the Case history prints its mark from here.
+      dateSource,
     });
 
     if (target !== current.state) {
@@ -299,11 +305,15 @@ export class CaseLifecycleService {
     // ── Cascade: has the last respondent been settled? ──────────────────────
     let cascaded = false;
     if (rule.scope === 'respondent' && target === 'awaiting_respondent_reply') {
-      cascaded = await this.maybeResolveAllRespondents(tx, ctx, input.caseFileId, occurredAt);
+      cascaded = await this.maybeResolveAllRespondents(tx, ctx, input.caseFileId, occurredAt, dateSource);
     }
 
-    // Whatever happened, the case must not be left with nothing scheduled.
-    await this.followups.sweepNoNextStep(tx, ctx, occurredAt);
+    // Whatever happened, the case must not be left with nothing scheduled. Swept as of
+    // TODAY, not as of the step's own date: the sweep runs over the whole council, and a
+    // step typed in from the paper register for last March would otherwise flag other
+    // cases as having had no next step since last March - a "no next step" opened on a day
+    // nobody looked, on cases this step never touched.
+    await this.followups.sweepNoNextStep(tx, ctx);
 
     const finalState = cascaded ? 'ready_for_committee' : target;
     return {
@@ -386,6 +396,9 @@ export class CaseLifecycleService {
           stages: ['await_respondent_explanation', 'propose_ex_parte'],
           outcome: 'satisfied',
           note: 'Explanation received',
+          // Closed on the day the reply came, not the day it was typed in: a reply entered
+          // a week late must not print its reminder as closed a week after the reply.
+          at: occurredAt,
         });
         await tx
           .update(respondentNotice)
@@ -442,6 +455,8 @@ export class CaseLifecycleService {
     ctx: EngineContext,
     caseFileId: string,
     occurredAt: Date,
+    /** The date source of the step that settled the last respondent: it happened then. */
+    dateSource: DateSource,
   ): Promise<boolean> {
     const outstanding = await tx
       .select({ id: caseRespondent.id })
@@ -468,6 +483,9 @@ export class CaseLifecycleService {
       actorUserId: null,
       isSystem: true,
       occurredAt,
+      // Dated by the step that set it off, so it carries that step's mark: a reply typed in
+      // from the paper register made the case ready on a day the register gives, too.
+      dateSource,
     });
 
     await tx
@@ -476,6 +494,63 @@ export class CaseLifecycleService {
       .where(eq(caseFile.id, caseFileId));
 
     return true;
+  }
+
+  /**
+   * Refuse a step dated before the case was received. Nothing on a case can have happened
+   * before it arrived, so such a date is a slip - a wrong year, a day and month swapped -
+   * and recorded, it would put the step at the top of the history above the complaint it
+   * answers, and start a reminder's clock before there was anything to chase.
+   *
+   * "Received" is the case's received milestone, which intake writes with the day the
+   * complaint arrived (the register's day for a case entered from the book); a case
+   * without one is taken as received on the day it was opened. Compared as days in the
+   * Council's calendar: a step on the day of receipt is fine whatever its hour. A later
+   * date out of order is allowed - the history orders by date.
+   *
+   * Public because "I have sent this" checks it for every letter on a case before writing
+   * its sent date (CorrespondenceService.markSent): most letters move no step, so would
+   * never reach apply().
+   */
+  async assertNotBeforeReceipt(
+    tx: Tx,
+    ctx: EngineContext,
+    caseFileId: string,
+    occurredAt: Date,
+    /** The case's created_at, when the caller has already read it. */
+    createdAt?: Date,
+  ): Promise<void> {
+    let opened = createdAt;
+    if (!opened) {
+      const [row] = await tx
+        .select({ createdAt: caseFile.createdAt })
+        .from(caseFile)
+        .where(and(eq(caseFile.councilId, ctx.councilId), eq(caseFile.id, caseFileId)))
+        .limit(1);
+      if (!row) throw new NotFoundError('Case not found.');
+      opened = row.createdAt;
+    }
+    const [received] = await tx
+      .select({ at: caseMilestone.occurredAt })
+      .from(caseMilestone)
+      .where(
+        and(
+          eq(caseMilestone.councilId, ctx.councilId),
+          eq(caseMilestone.caseFileId, caseFileId),
+          eq(caseMilestone.milestone, 'received'),
+        ),
+      )
+      .orderBy(asc(caseMilestone.occurredAt))
+      .limit(1);
+    const tz = ctx.config.calendar.timezone;
+    const receivedDay = todayIn(tz, received?.at ?? opened);
+    const stepDay = todayIn(tz, occurredAt);
+    if (stepDay < receivedDay) {
+      throw new DomainError(
+        `${formatDay(stepDay)} is before this case was received, on ${formatDay(receivedDay)}. ` +
+          'Nothing on a case can have happened before it arrived. Check the date and try again.',
+      );
+    }
   }
 
   private closureReasonFor(input: ApplyEventInput): ClosureReason {
@@ -583,6 +658,8 @@ export class CaseLifecycleService {
       actorUserId: ctx.userId ?? null,
       isSystem: false,
       occurredAt: at,
+      // Never backdated: a cancellation happens when the officer presses it.
+      dateSource: 'recorded',
     });
 
     return {
@@ -653,6 +730,7 @@ export class CaseLifecycleService {
       actorUserId: ctx.userId ?? null,
       isSystem: false,
       occurredAt: now ?? new Date(),
+      dateSource: 'recorded',
     });
 
     const followupsReopened = await this.followups.reopenAfterCancellation(

@@ -1,31 +1,25 @@
-import { z } from 'zod';
-import { SERVICE_MODES } from '@ksdc/contracts';
+import { todayIn } from '@ksdc/core';
+import { letterSentInput } from '@/lib/letter-sent';
 import { jsonBody, withAuth } from '@/lib/route';
-import { timestampOfTypedDate } from '@/lib/typed-date';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const sentSchema = z.object({
-  sentAt: z.string().min(4),
-  serviceMode: z.enum(SERVICE_MODES).optional(),
-  caseRespondentId: z.string().uuid().nullish(),
-});
-
-/** The click that starts the clock. */
+/**
+ * The click that starts the clock. The body is checked first (lib/letter-sent.ts), so a bad
+ * date is a sentence for the officer rather than "Invalid Date"; "today" is the Council's
+ * own day, so a letter sent today is not refused as in the future by a server in UTC. How
+ * the officer knows the date goes through to the step the letter moves, whose history
+ * line carries its mark.
+ */
 export const POST = withAuth<{ id: string }>(async ({ req, params, tx, ctx, services }) => {
-  const input = sentSchema.parse(await jsonBody(req));
-  // A bare date means "that day", read in the council's own calendar rather than the
-  // browser's: an officer in Bengaluru confirming at 11pm meant today, not tomorrow. The
-  // "Issue a notice" form reads its date through the same function (lib/typed-date.ts).
-  const sentAt = timestampOfTypedDate(input.sentAt);
-  if (Number.isNaN(sentAt.getTime())) {
-    throw new Error(`"${input.sentAt}" is not a date.`);
-  }
+  const now = new Date();
+  const input = letterSentInput(await jsonBody(req), todayIn(ctx.config.calendar.timezone, now), now);
   return services.correspondence.markSent(tx, ctx, {
     correspondenceId: params.id,
-    sentAt,
+    sentAt: input.sentAt,
     serviceMode: input.serviceMode,
-    caseRespondentId: input.caseRespondentId ?? null,
+    caseRespondentId: input.caseRespondentId,
+    dateSource: input.dateSource,
   });
 });

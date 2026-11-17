@@ -161,10 +161,10 @@ function ccCopy(args: { subject: string; to: string; date?: string }): Buffer {
   ]);
 }
 
-async function openCase(tx: Tx, email: string, name = 'Kavya Rao') {
+async function openCase(tx: Tx, email: string, name = 'Kavya Rao', receivedAt = new Date('2026-09-20T04:00:00Z')) {
   return intake.create(tx, ctx, {
     summary: 'Crown came off',
-    receivedAt: new Date('2026-09-20T04:00:00Z'),
+    receivedAt,
     complainant: { fullName: name, email },
   });
 }
@@ -736,7 +736,12 @@ async function sendNotice(tx: Tx, caseFileId: string, caseRespondentId: string, 
     kind: 'respondent_explanation_sought',
     caseRespondentId,
   });
-  await correspondence.markSent(tx, ctx, { correspondenceId: draft.correspondenceId, sentAt, caseRespondentId });
+  await correspondence.markSent(tx, ctx, {
+    correspondenceId: draft.correspondenceId,
+    sentAt,
+    serviceMode: 'email',
+    caseRespondentId,
+  });
   return draft;
 }
 
@@ -1323,6 +1328,7 @@ describe('a page that is out of date', () => {
       await correspondence.markSent(tx, ctx, {
         correspondenceId: draft.correspondenceId,
         sentAt: SENT,
+        serviceMode: 'email',
         caseRespondentId: dr.caseRespondentId,
       });
       const outBefore = await letters(tx, opened.caseFileId, 'out');
@@ -1749,7 +1755,8 @@ describe('a copy dated by its own sending', () => {
   it('is a new letter, not a second copy of one sent months before', async () => {
     await asOfficer(async (tx) => {
       const email = someone('sitting');
-      const opened = await openCase(tx, email);
+      // Received in July: a letter cannot go out on a case before the case arrived.
+      const opened = await openCase(tx, email, 'Kavya Rao', new Date('2026-07-20T04:00:00Z'));
       // The notice for the first sitting, sent in August, its Bcc copy filed with it.
       const august = await correspondence.draft(tx, ctx, { caseFileId: opened.caseFileId, kind: 'summons_complainant' });
       await correspondence.markSent(tx, ctx, {
@@ -1869,6 +1876,7 @@ describe("a dentist's address the register only has from an earlier copy", () =>
       await correspondence.markSent(tx, ctx, {
         correspondenceId: reminder.correspondenceId,
         sentAt: SENT,
+        serviceMode: 'email',
         caseRespondentId: a.caseRespondentId,
       });
 

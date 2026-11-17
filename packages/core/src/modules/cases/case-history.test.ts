@@ -111,6 +111,9 @@ const historyRow = (event: string, at: string, over: Partial<H> = {}): H => ({
   actor: 'Test Officer',
   isSystem: false,
   occurredAt: at,
+  // As a row written before migration 0024: nobody was asked, and it has no entry time.
+  dateSource: null,
+  recordedAt: null,
   ...over,
 });
 const respondent = (id: string, name: string, over: Partial<HistorySources['respondents'][number]> = {}) => ({
@@ -476,7 +479,7 @@ describe('date marks', () => {
     expect(e.find((x) => x.text === 'Reopened')!.mark).toBe('‡');
   });
 
-  it('hold, resume, drop and the cascade line stand alone and carry no mark (until step 3)', () => {
+  it('hold, resume, drop and the cascade line written before migration 0024 stand alone and print unmarked', () => {
     const s = base({ state: 'ready_for_committee', isBackfilled: true });
     intakeSteps(s, 'from_physical_register');
     s.respondents.push(respondent(DR, 'Dr K. N. Prasad', { droppedAt: on('2026-05-01'), droppedReason: 'Not the treating dentist' }));
@@ -499,6 +502,182 @@ describe('date marks', () => {
     s.milestones.push(milestone('received', on('2026-04-01'), { recordedAt: on('2026-04-09') }));
     expect(entries(build(s))[0]!.enteredOn).toBe('2026-04-09');
     expect(entries(forCopy(build(s), 'committee'))[0]!.enteredOn).toBeNull();
+  });
+});
+
+// ─── Honest dates (step 3) ───────────────────────────────────────────────────
+
+describe('honest dates: what the officer said about each date', () => {
+  /** A history row as apply() writes it since migration 0024: the answer, and when it was entered. */
+  const asked = (event: string, at: string, dateSource: NonNullable<H['dateSource']>, recordedAt: string, over: Partial<H> = {}) =>
+    historyRow(event, at, { dateSource, recordedAt, ...over });
+
+  it('a backdated hold prints ‡ on both its lines, on both copies and in the summary', () => {
+    const s = base();
+    intakeSteps(s);
+    const entered = on('2026-06-10', '09:00');
+    s.history.push(
+      asked('PUT_ON_HOLD', on('2026-04-20'), 'estimated_by_officer', entered, { reason: 'Matter before the City Civil Court' }),
+      asked('RESUME', on('2026-05-20'), 'estimated_by_officer', entered),
+    );
+    const h = build(s);
+    for (const copy of [h, forCopy(h, 'committee')]) {
+      const e = entries(copy);
+      expect(e.find((x) => x.text === 'Put on hold')!.mark).toBe('‡');
+      expect(e.find((x) => x.text === 'Hold lifted after 30 days')!.mark).toBe('‡');
+    }
+    expect(h.summary.find((x) => x.key.startsWith('hold:'))!.text).toBe(
+      'On hold from 20 Apr 2026‡ to 20 May 2026‡: Matter before the City Civil Court.',
+    );
+    expect(forCopy(h, 'committee').summary.find((x) => x.key.startsWith('hold:'))!.text).toBe(
+      'On hold from 20 Apr 2026‡ to 20 May 2026‡.',
+    );
+    // Typed in on 10 June: the office copy says so beside each line, the committee copy does not.
+    expect(entries(h).find((x) => x.text === 'Put on hold')!.enteredOn).toBe('2026-06-10');
+    expect(entries(forCopy(h, 'committee')).find((x) => x.text === 'Put on hold')!.enteredOn).toBeNull();
+  });
+
+  it('a hold from the paper register prints †, its band too; one recorded as it happened prints unmarked', () => {
+    const s = base({ onHold: true, holdReason: 'Sub judice', heldSince: on('2026-04-20') });
+    intakeSteps(s);
+    s.history.push(asked('PUT_ON_HOLD', on('2026-04-20'), 'from_physical_register', on('2026-06-10'), { reason: 'Sub judice' }));
+    const h = build(s);
+    expect(entries(h).find((x) => x.text === 'Put on hold')!.mark).toBe('†');
+    expect(h.bands.find((b) => b.kind === 'on_hold')!.text).toBe('On hold since 20 Apr 2026†: Sub judice');
+
+    const t = base();
+    intakeSteps(t);
+    t.history.push(asked('PUT_ON_HOLD', on('2026-04-20', '09:00'), 'recorded', on('2026-04-20', '09:00'), { reason: 'Sub judice' }));
+    expect(entries(build(t)).find((x) => x.text === 'Put on hold')!.mark).toBe('');
+    expect(entries(build(t)).find((x) => x.text === 'Put on hold')!.enteredOn).toBeNull();
+  });
+
+  it('the cascade line ("ready for the committee") carries the same mark as the reply that set it off', () => {
+    const s = base({ state: 'ready_for_committee', isBackfilled: true });
+    intakeSteps(s, 'from_physical_register');
+    s.respondents.push(respondent(DR, 'Dr K. N. Prasad', { firstReplyAt: on('2026-05-02') }));
+    notice(s, DR, 1, on('2026-04-15'), {}, { dateSource: 'from_physical_register' });
+    const at = on('2026-05-02');
+    const entered = on('2026-11-17', '05:00');
+    s.milestones.push(milestone('respondent_reply_received', at, { caseRespondentId: DR, dateSource: 'from_physical_register', recordedAt: entered }));
+    s.history.push(
+      asked('RECORD_RESPONDENT_REPLY', at, 'from_physical_register', entered, { toState: 'awaiting_respondent_reply' }),
+      asked('ALL_RESPONDENTS_RESOLVED', at, 'from_physical_register', entered, { isSystem: true, actor: null, toState: 'ready_for_committee' }),
+    );
+    const e = entries(build(s));
+    const reply = e.find((x) => x.text === 'Dr K. N. Prasad replied')!;
+    const ready = e.find((x) => x.text === READY_FOR_COMMITTEE_WORDS)!;
+    expect(reply.mark).toBe('†');
+    expect(ready.mark).toBe(reply.mark);
+    expect(e.indexOf(reply)).toBeLessThan(e.indexOf(ready));
+  });
+
+  it('a drop typed in from the book lends its mark to the line that names the dropped respondent', () => {
+    const s = base();
+    intakeSteps(s);
+    const at = on('2026-05-01');
+    s.respondents.push(
+      respondent(DR, 'Dr K. N. Prasad', { droppedAt: at, droppedReason: 'Not the treating dentist' }),
+      respondent(DR2, 'Dr S. Rao', { droppedAt: at, droppedReason: 'Wrong clinic' }),
+    );
+    // Two drops with one typed date: each row lends its own answer once.
+    s.history.push(
+      asked('DROP_RESPONDENT', at, 'from_physical_register', on('2026-06-01', '04:00'), { reason: 'Not the treating dentist' }),
+      asked('DROP_RESPONDENT', at, 'from_physical_register', on('2026-06-01', '04:05'), { reason: 'Wrong clinic' }),
+    );
+    const dropped = entries(build(s)).filter((x) => x.kind === 'respondent_dropped');
+    expect(dropped.map((x) => x.mark)).toEqual(['†', '†']);
+    expect(dropped.every((x) => x.enteredOn === '2026-06-01')).toBe(true);
+  });
+
+  it('two drops typed for one day keep their own answers, whoever was dropped first', () => {
+    const s = base();
+    intakeSteps(s);
+    const at = on('2026-05-01');
+    s.respondents.push(
+      respondent(DR, 'Dr K. N. Prasad', { droppedAt: at, droppedReason: 'Not the treating dentist' }),
+      respondent(DR2, 'Dr S. Rao', { droppedAt: at, droppedReason: 'Wrong clinic' }),
+    );
+    // Dr Rao (the later id) was dropped first, from the book; Dr Prasad a day later, estimated.
+    s.history.push(
+      asked('DROP_RESPONDENT', at, 'from_physical_register', on('2026-06-01', '04:00'), { reason: 'Wrong clinic' }),
+      asked('DROP_RESPONDENT', at, 'estimated_by_officer', on('2026-06-02', '04:05'), { reason: 'Not the treating dentist' }),
+    );
+    for (const seed of [0, 1, 2, 3, 4, 5]) {
+      const dropped = entries(build(seed ? shuffleAll(s, seed) : s)).filter((x) => x.kind === 'respondent_dropped');
+      const prasad = dropped.find((x) => x.respondentId === DR)!;
+      const rao = dropped.find((x) => x.respondentId === DR2)!;
+      expect([prasad.mark, prasad.enteredOn]).toEqual(['‡', '2026-06-02']);
+      expect([rao.mark, rao.enteredOn]).toEqual(['†', '2026-06-01']);
+    }
+  });
+
+  it('a standalone line takes its place in its day from when it was entered; an older row from its stored time', () => {
+    const s = base();
+    const pressed = on('2026-04-10', '10:30'); // 16:00 in Bengaluru
+    s.milestones.push(milestone('documents_complete', pressed));
+    s.history.push(historyRow('DOCUMENTS_RECEIVED', pressed, { fromState: 'awaiting_complainant_documents', dateSource: 'recorded', recordedAt: pressed }));
+    // A hold typed for the 10th, stored at 06:00Z, but put on after the documents came.
+    s.history.push(asked('PUT_ON_HOLD', on('2026-04-10'), 'recorded', on('2026-04-10', '11:00'), { reason: 'Party indisposed' }));
+    expect(texts(build(s))).toEqual(['Documents complete', 'Put on hold']);
+    for (let seed = 1; seed <= 10; seed++) expect(texts(build(shuffleAll(s, seed)))).toEqual(['Documents complete', 'Put on hold']);
+
+    // The same hold written before migration 0024 has no entry time: its stored time decides.
+    const old = base();
+    old.milestones.push(milestone('documents_complete', pressed));
+    old.history.push(historyRow('DOCUMENTS_RECEIVED', pressed, { fromState: 'awaiting_complainant_documents' }));
+    old.history.push(historyRow('PUT_ON_HOLD', on('2026-04-10'), { reason: 'Party indisposed' }));
+    expect(texts(build(old))).toEqual(['Put on hold', 'Documents complete']);
+  });
+
+  it('a hold lifted with the day typed in pairs with the hold put on that morning, though stored before it', () => {
+    const s = base();
+    intakeSteps(s);
+    const put = on('2026-04-20', '08:00'); // 13:30 in Bengaluru, as pressed
+    s.history.push(
+      asked('PUT_ON_HOLD', put, 'recorded', put, { reason: 'Party indisposed' }),
+      // Lifted that afternoon from the paper register: the typed day is stored at 06:00Z.
+      asked('RESUME', on('2026-04-20'), 'from_physical_register', on('2026-04-20', '10:00')),
+    );
+    const h = build(s);
+    expect(texts(h).slice(-2)).toEqual(['Put on hold', 'Hold lifted after 0 days']);
+    expect(h.summary.find((x) => x.key.startsWith('hold:'))!.text).toBe('On hold from 20 Apr 2026 to 20 Apr 2026†: Party indisposed.');
+  });
+
+  it('the decision in the committee\'s words is the decision line\'s note, on both copies, and the "not recorded" note goes', () => {
+    const words = 'Resolved that the respondent be warned and directed to complete 10 hours of continuing education.';
+    const at = on('2026-07-01', '09:00');
+    const s = base({ state: 'awaiting_order_despatch' });
+    intakeSteps(s);
+    s.milestones.push(milestone('decision_recorded', at, { note: words }));
+    s.history.push(asked('RECORD_DECISION', at, 'recorded', at, { reason: words, fromState: 'ready_for_committee', toState: 'awaiting_order_despatch' }));
+    const h = build(s);
+    const line = entries(h).find((x) => x.text === MILESTONE_WORDS.decision_recorded)!;
+    expect(line.note).toBe(words);
+    expect(entries(forCopy(h, 'committee')).find((x) => x.text === MILESTONE_WORDS.decision_recorded)!.note).toBe(words);
+    expect(h.notes.map((n) => n.text)).not.toContain(STANDING_NOTES.decisionWording);
+
+    // A decision recorded without its words still says so.
+    const t = base({ state: 'awaiting_order_despatch' });
+    intakeSteps(t);
+    t.milestones.push(milestone('decision_recorded', at));
+    t.history.push(asked('RECORD_DECISION', at, 'recorded', at, { fromState: 'ready_for_committee', toState: 'awaiting_order_despatch' }));
+    expect(build(t).notes.map((n) => n.text)).toContain(STANDING_NOTES.decisionWording);
+  });
+
+  it('a reminder closed by a backdated reply prints on the reply\'s day, beside the reply', () => {
+    // Since step 3 the engine closes the reminder at the reply's own time (closeForRespondent
+    // takes the event's occurredAt), so the two agree; case-history.db.test.ts holds the engine to it.
+    const s = base();
+    s.milestones.push(milestone('respondent_reply_received', on('2026-05-05'), { caseRespondentId: DR, recordedAt: on('2026-05-20') }));
+    s.respondents.push(respondent(DR, 'Dr K. N. Prasad', { firstReplyAt: on('2026-05-05') }));
+    s.followups.push(reminder('Dr Prasad to send an explanation', '2026-04-15', { status: 'satisfied', satisfiedAt: on('2026-05-05'), resolutionNote: 'Explanation received' }));
+    expect(build(s).reminders[0]!.text).toContain('done on 5 May 2026: Explanation received');
+  });
+
+  it('the notes say what an unmarked date is, for steps recorded before and after the form asked', () => {
+    expect(STANDING_NOTES.unmarked).toMatch(/the day the officer gave as the day it happened/);
+    expect(STANDING_NOTES.unmarked).toMatch(/recorded before this system asked, the day it was entered/);
   });
 });
 
@@ -709,6 +888,7 @@ function letter(over: Partial<HistorySources['letters'][number]> = {}): HistoryS
     toName: 'Smt. Kavitha Devi',
     fromEmail: null,
     sentAt: on('2026-04-02'),
+    sentDateSource: null,
     receivedAt: null,
     despatchNo: null,
     despatchDate: null,
@@ -772,6 +952,23 @@ describe('letters and their copies', () => {
     s.letters.push(letter({ sentAt: null, subject: 'A draft never sent' }));
     const h = build(s);
     expect(JSON.stringify(h)).not.toContain('A draft never sent');
+  });
+
+  it('a letter that moved no step prints its own date mark; one confirmed before the question prints unmarked', () => {
+    const s = base();
+    s.letters.push(
+      letter({ kind: 'ack_complaint', sentAt: on('2026-04-02'), sentDateSource: 'from_physical_register' }),
+      letter({ kind: 'summons_complainant', sentAt: on('2026-04-05'), sentDateSource: 'estimated_by_officer' }),
+      letter({ kind: 'closure_intimation', sentAt: on('2026-04-08'), sentDateSource: 'recorded' }),
+      letter({ kind: 'ack_complaint', sentAt: on('2026-04-09'), sentDateSource: null }),
+    );
+    const sent = entries(build(s)).filter((x) => x.kind === 'letter_sent');
+    expect(sent.map((x) => [x.day, x.mark])).toEqual([
+      ['2026-04-02', '†'],
+      ['2026-04-05', '‡'],
+      ['2026-04-08', ''],
+      ['2026-04-09', ''],
+    ]);
   });
 
   it('a copy of a Council letter prints once, on its letter\'s line, never as an email received', () => {

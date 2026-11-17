@@ -146,6 +146,8 @@ export class CaseIntakeService {
       event: 'LOG_INTAKE',
       actorUserId: ctx.userId ?? null,
       occurredAt: input.receivedAt,
+      // The same answer as the received milestone above (migration 0024).
+      dateSource: input.dateSource ?? 'recorded',
     });
 
     // A new case must never land with nothing scheduled against it. The clock runs from

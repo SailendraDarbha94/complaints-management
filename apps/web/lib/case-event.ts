@@ -8,6 +8,7 @@ import {
   type CaseEvent,
 } from '@ksdc/contracts';
 import { DomainError, type Services } from '@ksdc/core';
+import { REASON_MAX_LENGTH, REASON_TOO_LONG } from './form-limits';
 import { isInTheFuture, isRealDate, timestampOfTypedDate } from './typed-date';
 
 /**
@@ -37,7 +38,10 @@ const id = (what: string) => z.string().uuid(`${what} is not one this register k
 export function caseEventBody(today: string, now: Date = new Date()) {
   return z
     .object({
-      reason: z.string().nullish(),
+      reason: z
+        .string()
+        .max(REASON_MAX_LENGTH, REASON_TOO_LONG)
+        .nullish(),
       caseRespondentId: id('That dentist').nullish(),
       closureReason: z
         .enum(CLOSURE_REASONS, {
@@ -54,7 +58,12 @@ export function caseEventBody(today: string, now: Date = new Date()) {
         )
         .optional(),
       dateSource: z
-        .enum(DATE_SOURCES, { errorMap: () => ({ message: 'Say where that date came from.' }) })
+        .enum(DATE_SOURCES, {
+          errorMap: () => ({
+            message:
+              'Say how you know the date: recorded as it happened, from the paper register, or your estimate.',
+          }),
+        })
         .optional(),
       // For ISSUE_RESPONDENT_NOTICE: the officer's word that the notice actually went out.
       notice: z
@@ -83,7 +92,33 @@ export function caseEventBody(today: string, now: Date = new Date()) {
         .strict('The notice has a field this form does not send.')
         .optional(),
     })
-    .strict('That request has a field this form does not send.');
+    .strict('That request has a field this form does not send.')
+    // "From the paper register" or "my estimate" is an answer about a date, so there must be
+    // a date it is about. Without one the engine would stamp the step with the moment it
+    // was entered and print it as the register's date, or as a guess, which it is neither.
+    // A notice's date is the day it went out.
+    .refine(
+      (b) => !b.dateSource || b.dateSource === 'recorded' || Boolean(b.occurredAt) || Boolean(b.notice?.sentAt),
+      {
+        message:
+          'A date from the paper register, or your estimate, needs the date itself. Give the day it happened.',
+      },
+    )
+    // A notice has one date, the day it went out. Two different ones would put the
+    // milestone on one day and the notice's own "sent on" on another - the dentist's reply
+    // deadline and the printed history would then disagree.
+    .refine(
+      (b) =>
+        !b.notice ||
+        !b.occurredAt ||
+        !isRealDate(b.occurredAt) ||
+        !isRealDate(b.notice.sentAt) ||
+        timestampOfTypedDate(b.occurredAt).getTime() === timestampOfTypedDate(b.notice.sentAt).getTime(),
+      {
+        message:
+          'A notice has one date, the day it went out. Give it once, as "Date it went out".',
+      },
+    );
 }
 
 /**
@@ -124,9 +159,11 @@ export function caseEventInput(
     event: event as CaseEvent,
     // A notice's event happened when the notice went out, as markSent() records it, so the
     // dentist's reply follow-up, the milestone and "days waiting" run from the typed day,
-    // not from the day the officer got round to recording it.
+    // not from the day the officer got round to recording it. Any other step's typed day is
+    // read the same way: midday in Bengaluru on that day, never midnight UTC, which would
+    // put a step typed for the 4th at 5:30am on the 4th and before everything else that day.
     occurredAt: body.occurredAt
-      ? new Date(body.occurredAt)
+      ? timestampOfTypedDate(body.occurredAt)
       : event === 'ISSUE_RESPONDENT_NOTICE'
         ? noticeSentAt
         : undefined,

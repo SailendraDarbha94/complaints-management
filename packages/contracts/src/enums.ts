@@ -180,6 +180,20 @@ export const CORRESPONDENCE_KINDS = tuple([
 export const correspondenceKindSchema = z.enum(CORRESPONDENCE_KINDS);
 export type CorrespondenceKind = z.infer<typeof correspondenceKindSchema>;
 
+/**
+ * The letters whose sending is a notice served on a respondent (ISSUE_RESPONDENT_NOTICE):
+ * the notice ladder an ex parte finding rests on. Only for these does "I have sent this"
+ * record how the letter went - it is what proof of service is checked against - so only
+ * for these does the composer ask. Here, not in core, so the composer (a browser
+ * component) can read it; core's EVENT_FOR_KIND is built from it.
+ */
+export const NOTICE_LETTER_KINDS = [
+  'respondent_explanation_sought',
+  'respondent_reminder',
+  'respondent_final_notice',
+  'ethics_explanation',
+] as const satisfies readonly CorrespondenceKind[];
+
 // ─── Milestones ──────────────────────────────────────────────────────────────
 
 export const MILESTONES = tuple([

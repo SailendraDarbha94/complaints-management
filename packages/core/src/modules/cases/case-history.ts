@@ -177,6 +177,17 @@ export interface HistorySources {
     actor: string | null;
     isSystem: boolean;
     occurredAt: Iso;
+    /**
+     * The officer's answer to "How do you know?" (migration 0024). Null on rows written
+     * before it, when nobody was asked: those print unmarked.
+     */
+    dateSource: DateSource | null;
+    /**
+     * When the row was entered (0024); null on rows written before it, which have no entry
+     * time of their own and are placed by occurred_at (until 0024, the moment the button
+     * was pressed).
+     */
+    recordedAt: Iso | null;
   }>;
   /** Sent letters and received ones. Drafts (outgoing, never sent) are left out by the loader. */
   letters: Array<{
@@ -189,6 +200,11 @@ export interface HistorySources {
     toName: string | null;
     fromEmail: string | null;
     sentAt: Iso | null;
+    /**
+     * The officer's answer to "How do you know?" on "I have sent this" (migration 0024).
+     * Null on a letter received, and on one confirmed before 0024: those print unmarked.
+     */
+    sentDateSource: DateSource | null;
     receivedAt: Iso | null;
     despatchNo: string | null;
     despatchDate: Day | null;
@@ -335,9 +351,9 @@ interface Placed {
    * day by occurred_at would put a step typed for today ("I have sent this", "Issue a
    * notice") before a button pressed that morning, against the lifecycle's own order. The
    * order things were entered in is the order the lifecycle allowed them in. The DAY is
-   * still the day it happened. A history row with no milestone holds no entry time
-   * (case_state_history has no recorded_at) and uses its occurred_at, which until step 3 is
-   * the moment its button was pressed.
+   * still the day it happened. A history row with no milestone (a hold, a resume, a drop,
+   * the cascade) uses its own recorded_at (migration 0024); a row written before 0024 has
+   * none and uses its occurred_at, which until then was the moment its button was pressed.
    *
    * Null for date-only entries (reminders, RTI dates), which follow the timed ones of their day.
    */
@@ -372,6 +388,14 @@ function markOf(sources: readonly DateSource[]): '' | '†' | '‡' {
   return '';
 }
 
+type HistoryRow = HistorySources['history'][number];
+
+/** A history row's own mark (migration 0024). A row written before it was never asked: unmarked. */
+const historyMark = (h: HistoryRow): '' | '†' | '‡' => (h.dateSource ? DATE_MARK[h.dateSource] : '');
+
+/** When a history row was entered: its recorded_at, or for a row from before 0024, its occurred_at. */
+const historyEnteredAt = (h: HistoryRow): Iso => h.recordedAt ?? h.occurredAt;
+
 const MILESTONE_ORDER = new Map<Milestone, number>(MILESTONES.map((m, i) => [m, i]));
 
 /**
@@ -401,6 +425,12 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
   const day = (iso: Iso) => dayOf(iso, tz);
   const c = s.case;
   const isEthics = c.caseKind === 'ethics_notice';
+  /** "(entered ...)" for a standalone line typed in a day or more after the day it gives. */
+  const historyEnteredOn = (h: HistoryRow): Day | null => {
+    if (!h.recordedAt) return null;
+    const entered = day(h.recordedAt);
+    return daysBetweenDays(day(h.occurredAt), entered) >= 1 ? entered : null;
+  };
 
   const respondentById = new Map(s.respondents.map((r) => [r.id, r]));
   const nameOf = (respondentId: string | null): string | null => {
@@ -605,20 +635,49 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
 
   const historyEntries: Array<{ row: HistorySources['history'][number]; entry: HistoryEntry }> = [];
 
-  const sortedHistory = [...s.history].sort((a, b) => ms(a.occurredAt) - ms(b.occurredAt) || (a.id < b.id ? -1 : 1));
+  const sortedHistory = [...s.history].sort(
+    (a, b) =>
+      ms(a.occurredAt) - ms(b.occurredAt) ||
+      ms(historyEnteredAt(a)) - ms(historyEnteredAt(b)) ||
+      (a.id < b.id ? -1 : 1),
+  );
   // Hold periods, paired in order, for "Hold lifted after N days" and the gap markers.
-  const holds: Array<{ start: Day; end: Day | null; reason: string | null; startId: string; current: boolean }> = [];
-  for (const h of sortedHistory) {
-    if (h.event === 'PUT_ON_HOLD') holds.push({ start: day(h.occurredAt), end: null, reason: h.reason, startId: h.id, current: false });
+  // Paired by day and then by when each was entered, not by the stored time: a hold put on
+  // this morning and lifted with today's date typed in is stored at 06:00Z, before the hold
+  // it lifts, and pairing by that time would leave the hold open for ever.
+  const holdOrder = [...sortedHistory].sort(
+    (a, b) =>
+      (day(a.occurredAt) < day(b.occurredAt) ? -1 : day(a.occurredAt) > day(b.occurredAt) ? 1 : 0) ||
+      ms(historyEnteredAt(a)) - ms(historyEnteredAt(b)) ||
+      (a.id < b.id ? -1 : 1),
+  );
+  const holds: Array<{
+    start: Day;
+    end: Day | null;
+    reason: string | null;
+    startId: string;
+    current: boolean;
+    startMark: string;
+    endMark: string;
+  }> = [];
+  for (const h of holdOrder) {
+    if (h.event === 'PUT_ON_HOLD') {
+      holds.push({ start: day(h.occurredAt), end: null, reason: h.reason, startId: h.id, current: false, startMark: historyMark(h), endMark: '' });
+    }
     if (h.event === 'RESUME') {
       const open = [...holds].reverse().find((x) => x.end === null);
-      if (open) open.end = day(h.occurredAt);
+      if (open) {
+        open.end = day(h.occurredAt);
+        open.endMark = historyMark(h);
+      }
     }
   }
   if (c.onHold) {
     const open = [...holds].reverse().find((x) => x.end === null);
     if (open) open.current = true;
-    else if (c.heldSince) holds.push({ start: day(c.heldSince), end: null, reason: c.holdReason, startId: 'case', current: true });
+    else if (c.heldSince) {
+      holds.push({ start: day(c.heldSince), end: null, reason: c.holdReason, startId: 'case', current: true, startMark: '', endMark: '' });
+    }
   }
 
   for (const h of sortedHistory) {
@@ -640,9 +699,19 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
       case 'ALL_RESPONDENTS_RESOLVED': {
         // Written by the transaction of the step that set it off, at that step's instant:
         // it was entered when that step was, so it is placed with it (and after it, by rank).
+        // Since 0024 the row says so itself; an older row borrows the time from the step's
+        // milestones. Its mark is the step's: it was written with that step's date source.
         const causes = s.milestones.filter((m) => sameInstant(m.occurredAt, at)).map((m) => m.recordedAt);
-        const enteredWith = causes.sort((a, b) => ms(b) - ms(a))[0] ?? at;
-        const e = entry({ id: `h:${h.id}`, kind: 'system', day: day(at), text: READY_FOR_COMMITTEE_WORDS, committee: true });
+        const enteredWith = h.recordedAt ?? causes.sort((a, b) => ms(b) - ms(a))[0] ?? at;
+        const e = entry({
+          id: `h:${h.id}`,
+          kind: 'system',
+          day: day(at),
+          mark: historyMark(h),
+          text: READY_FOR_COMMITTEE_WORDS,
+          enteredOn: historyEnteredOn(h),
+          committee: true,
+        });
         historyEntries.push({ row: h, entry: e });
         place(e, enteredWith, '', at);
         continue;
@@ -657,14 +726,16 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
           id: `h:${h.id}`,
           kind: 'state',
           day: day(at),
+          mark: historyMark(h),
           text: HOLD_WORDS,
           note: current ? c.holdReason : h.reason,
           noteSource: current ? 'case_file' : h.reason ? 'history' : null,
+          enteredOn: historyEnteredOn(h),
           by: h.actor,
           committee: true,
         });
         historyEntries.push({ row: h, entry: e });
-        place(e, at);
+        place(e, historyEnteredAt(h), '', at);
         continue;
       }
       case 'RESUME': {
@@ -673,14 +744,16 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
           id: `h:${h.id}`,
           kind: 'state',
           day: day(at),
+          mark: historyMark(h),
           text: holdLiftedWords(hold ? daysBetweenDays(hold.start, day(at)) : null),
           note: h.reason,
           noteSource: h.reason ? 'history' : null,
+          enteredOn: historyEnteredOn(h),
           by: h.actor,
           committee: true,
         });
         historyEntries.push({ row: h, entry: e });
-        place(e, at);
+        place(e, historyEnteredAt(h), '', at);
         continue;
       }
       case CANCEL_EVENT:
@@ -689,6 +762,7 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
           id: `h:${h.id}`,
           kind: 'state',
           day: day(at),
+          mark: historyMark(h),
           text: h.event === CANCEL_EVENT ? PAST_EVENT_WORDS.CANCEL_OPENED_IN_ERROR : PAST_EVENT_WORDS.RESTORE_CANCELLED_CASE,
           note: h.reason,
           noteSource: h.reason ? 'history' : null,
@@ -696,14 +770,24 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
           committee: false,
         });
         historyEntries.push({ row: h, entry: e });
-        place(e, at);
+        place(e, historyEnteredAt(h), '', at);
         continue;
       }
       case 'LOG_INTAKE': {
-        // Its "received" milestone is missing: say the case was opened, unmarked.
-        const e = entry({ id: `h:${h.id}`, kind: 'event', day: day(at), text: PAST_EVENT_WORDS.LOG_INTAKE, by: h.actor, committee: true });
+        // Its "received" milestone is missing: say the case was opened, with the row's own
+        // mark (unmarked on a row from before 0024).
+        const e = entry({
+          id: `h:${h.id}`,
+          kind: 'event',
+          day: day(at),
+          mark: historyMark(h),
+          text: PAST_EVENT_WORDS.LOG_INTAKE,
+          enteredOn: historyEnteredOn(h),
+          by: h.actor,
+          committee: true,
+        });
         historyEntries.push({ row: h, entry: e });
-        place(e, at);
+        place(e, historyEnteredAt(h), '', at);
         continue;
       }
       default: {
@@ -716,14 +800,16 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
           id: `h:${h.id}`,
           kind: 'event',
           day: day(at),
+          mark: historyMark(h),
           text: words,
           note: h.reason,
           noteSource: h.reason ? 'history' : null,
+          enteredOn: historyEnteredOn(h),
           by: h.actor,
           committee: true,
         });
         historyEntries.push({ row: h, entry: e });
-        place(e, at);
+        place(e, historyEnteredAt(h), '', at);
       }
     }
   }
@@ -749,7 +835,31 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
   }
 
   // ── Respondents named and dropped ──
-  for (const r of s.respondents) {
+  // The drop is said by the respondent's own line, which can name them; the DROP_RESPONDENT
+  // history row written with it (same instant, one transaction) lends it its mark and
+  // entry time. Each row lends once, so two respondents dropped with one typed date each
+  // take their own. The history row names no respondent, and a typed day is always the
+  // same instant (06:00Z), so the row is matched by its reason too: apply() writes the one
+  // reason to both. Only when no reason matches (two drops given the same reason, whose
+  // rows cannot be told apart anyway) does the instant alone decide.
+  // Two passes, so a fallback never takes the row another respondent's reason matches.
+  const byId = [...s.respondents].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const dropRows = sortedHistory.filter((h) => h.event === 'DROP_RESPONDENT');
+  const usedDropRows = new Set<string>();
+  const dropRowOf = new Map<string, HistoryRow>();
+  for (const byReason of [true, false]) {
+    for (const r of byId) {
+      if (!r.droppedAt || dropRowOf.has(r.id)) continue;
+      const row = dropRows.find(
+        (h) => !usedDropRows.has(h.id) && sameInstant(h.occurredAt, r.droppedAt!) && (!byReason || h.reason === r.droppedReason),
+      );
+      if (row) {
+        usedDropRows.add(row.id);
+        dropRowOf.set(r.id, row);
+      }
+    }
+  }
+  for (const r of byId) {
     const name = respondentName(r.fullName, r.isEstablishment);
     // On a case entered from the book, this would print today's date after the † notices.
     if (!c.isBackfilled) {
@@ -766,17 +876,22 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
       );
     }
     if (r.droppedAt) {
+      const row = dropRowOf.get(r.id) ?? null;
       place(
         entry({
           id: `rd:${r.id}`,
           kind: 'respondent_dropped',
           day: day(r.droppedAt),
+          mark: row ? historyMark(row) : '',
           text: `${name} dropped from the case`,
           note: r.droppedReason,
           noteSource: r.droppedReason ? 'respondent' : null,
+          enteredOn: row ? historyEnteredOn(row) : null,
           committee: true,
           respondentId: r.id,
         }),
+        row ? historyEnteredAt(row) : r.droppedAt,
+        '',
         r.droppedAt,
       );
     }
@@ -815,6 +930,8 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
           id: `l:${l.id}`,
           kind: 'letter_sent',
           day: day(l.sentAt),
+          // A letter that moved no step has no milestone to lend it a mark: its own answer.
+          mark: l.sentDateSource ? DATE_MARK[l.sentDateSource] : '',
           text: `Letter sent: ${LETTER_WORDS[l.kind]}${l.toName ? `, to ${l.toName}` : ''}`,
           details: letterDetails.slice(1),
           committee: false,
@@ -1139,7 +1256,11 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
   }
   const currentHold = holds.find((h) => h.current);
   if (c.onHold) {
-    bands.push({ kind: 'on_hold', text: `On hold${currentHold ? ` since ${formatDay(currentHold.start)}` : ''}: ${c.holdReason ?? ''}`.trim(), committee: true });
+    bands.push({
+      kind: 'on_hold',
+      text: `On hold${currentHold ? ` since ${withMark(currentHold.start, currentHold.startMark)}` : ''}: ${c.holdReason ?? ''}`.trim(),
+      committee: true,
+    });
   }
   if (c.closedAt) {
     bands.push({
@@ -1374,7 +1495,7 @@ function summarise(args: {
   day: (iso: Iso) => Day;
   timeline: TimelineItem[];
   silences: Silence[];
-  holds: Array<{ start: Day; end: Day | null; reason: string | null; startId: string; current: boolean }>;
+  holds: Array<{ start: Day; end: Day | null; reason: string | null; startId: string; current: boolean; startMark: string; endMark: string }>;
   entryOfMilestone: Map<string, HistoryEntry>;
   historyEntries: Array<{ row: HistorySources['history'][number]; entry: HistoryEntry }>;
   respondents: HistoryRespondent[];
@@ -1465,19 +1586,21 @@ function summarise(args: {
   for (const h of args.holds) {
     const startEntry = args.historyEntries.find((x) => x.row.id === h.startId)?.entry;
     const refs = startEntry ? [startEntry.id] : [];
+    const from = withMark(h.start, h.startMark);
     if (h.end) {
+      const to = withMark(h.end, h.endMark);
       out.push({
         key: `hold:${h.start}`,
-        text: `On hold from ${formatDay(h.start)} to ${formatDay(h.end)}${h.reason ? `: ${h.reason}` : ''}.`,
-        committee: `On hold from ${formatDay(h.start)} to ${formatDay(h.end)}.`,
+        text: `On hold from ${from} to ${to}${h.reason ? `: ${h.reason}` : ''}.`,
+        committee: `On hold from ${from} to ${to}.`,
         refs,
       });
     } else {
       const reason = h.current ? c.holdReason : h.reason;
       out.push({
         key: `hold:${h.start}`,
-        text: `On hold since ${formatDay(h.start)}${reason ? `: ${reason}` : ''}.`,
-        committee: `On hold since ${formatDay(h.start)}${h.current && c.holdReason ? `: ${c.holdReason}` : ''}.`,
+        text: `On hold since ${from}${reason ? `: ${reason}` : ''}.`,
+        committee: `On hold since ${from}${h.current && c.holdReason ? `: ${c.holdReason}` : ''}.`,
         refs,
       });
     }

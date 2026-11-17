@@ -1,8 +1,8 @@
 import { Logger } from '../../common/logger.js';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
-import type { CaseEvent, CorrespondenceKind, ServiceMode } from '@ksdc/contracts';
-import { fieldsFor, renderTemplate, subjectWithReference, validateTemplate } from '@ksdc/contracts';
+import type { CaseEvent, CorrespondenceKind, DateSource, ServiceMode } from '@ksdc/contracts';
+import { fieldsFor, NOTICE_LETTER_KINDS, renderTemplate, subjectWithReference, validateTemplate } from '@ksdc/contracts';
 import { KSDC_TEMPLATES } from '@ksdc/config';
 import type { EngineContext } from '../followups/followup.service.js';
 import { FollowupService } from '../followups/followup.service.js';
@@ -48,10 +48,9 @@ export interface DraftResult {
  */
 export const EVENT_FOR_KIND: Partial<Record<CorrespondenceKind, CaseEvent>> = {
   request_docs: 'REQUEST_DOCUMENTS',
-  respondent_explanation_sought: 'ISSUE_RESPONDENT_NOTICE',
-  respondent_reminder: 'ISSUE_RESPONDENT_NOTICE',
-  respondent_final_notice: 'ISSUE_RESPONDENT_NOTICE',
-  ethics_explanation: 'ISSUE_RESPONDENT_NOTICE',
+  // respondent_explanation_sought, respondent_reminder, respondent_final_notice and
+  // ethics_explanation: one list, shared with the composer, which asks how they went.
+  ...Object.fromEntries(NOTICE_LETTER_KINDS.map((k) => [k, 'ISSUE_RESPONDENT_NOTICE' as const])),
   expert_referral_letter: 'REFER_TO_EXPERT',
 };
 
@@ -335,6 +334,13 @@ export class CorrespondenceService {
       sentAt: Date;
       serviceMode?: ServiceMode;
       caseRespondentId?: string | null;
+      /**
+       * How the officer knows the date it went out: recorded as it happened (the default),
+       * from the paper register, or their estimate. Kept on the letter itself for every
+       * kind (most letters move no step), and passed to the step it moves, whose milestone
+       * and history line carry it, so a backdated letter prints † or ‡ either way.
+       */
+      dateSource?: DateSource;
     },
   ): Promise<{ transitioned: CaseEvent | null }> {
     const row = await tx.execute<{
@@ -357,23 +363,39 @@ export class CorrespondenceService {
     // letters that move the case, but an acknowledgement moves nothing and would otherwise
     // be recorded as sent on a case that no longer exists as far as any list is concerned.
     if (letter.case_file_id) await assertCaseLive(tx, ctx, letter.case_file_id);
+    // Here for the same reason: a sent date before the case arrived is a slip whatever the
+    // letter, and an acknowledgement or a summons never reaches apply(), which checks it too.
+    if (letter.case_file_id) await this.lifecycle.assertNotBeforeReceipt(tx, ctx, letter.case_file_id, args.sentAt);
+    // A notice records how it went, and proof of service is checked against that. It used
+    // to default to email, so a request that left it out recorded a notice served by post
+    // as emailed. Asked, never assumed (the mail tray's copy says "email" itself: the copy
+    // is the proof).
+    const event = EVENT_FOR_KIND[letter.kind];
+    if (event === 'ISSUE_RESPONDENT_NOTICE' && letter.case_file_id && !args.serviceMode) {
+      throw new DomainError(
+        'Say how the notice went: by email, registered post, speed post, courier, by hand or WhatsApp.',
+      );
+    }
 
+    const dateSource: DateSource = args.dateSource ?? 'recorded';
     await tx.execute(sql`
-      UPDATE correspondence SET sent_at = ${args.sentAt} WHERE id = ${letter.id}::uuid
+      UPDATE correspondence
+      SET sent_at = ${args.sentAt}, sent_date_source = ${dateSource}::date_source
+      WHERE id = ${letter.id}::uuid
     `);
 
-    const event = EVENT_FOR_KIND[letter.kind];
     if (!event || !letter.case_file_id) return { transitioned: null };
 
     await this.lifecycle.apply(tx, ctx, {
       caseFileId: letter.case_file_id,
       event,
       occurredAt: args.sentAt,
+      dateSource,
       caseRespondentId: args.caseRespondentId ?? null,
       ...(event === 'ISSUE_RESPONDENT_NOTICE'
         ? {
             notice: {
-              serviceMode: args.serviceMode ?? 'email',
+              serviceMode: args.serviceMode!,
               sentAt: args.sentAt,
               correspondenceId: letter.id,
             },

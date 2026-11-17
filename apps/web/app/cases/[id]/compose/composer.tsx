@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { SERVICE_MODES } from '@ksdc/contracts';
+import { DATE_SOURCES, NOTICE_LETTER_KINDS, SERVICE_MODES, type DateSource } from '@ksdc/contracts';
 import { BusyButton } from '@/app/components/busy-button';
 import { PendingLink } from '@/app/components/pending-link';
 import { useAction } from '@/app/components/use-action';
 import { documentOpenHref } from '@/lib/document-link';
-import { SERVICE_MODE_LABEL } from '@/lib/labels';
+import { DATE_SOURCE_LABEL, SERVICE_MODE_LABEL } from '@/lib/labels';
 
 /**
  * The draft composer.
@@ -68,7 +68,14 @@ export function Composer({
   const [respondentId, setRespondentId] = useState<string>(respondents[0]?.id ?? '');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sentOn, setSentOn] = useState(todayInKolkata());
-  const [serviceMode, setServiceMode] = useState<string>('email');
+  // Asked only for a notice to a respondent, the one letter that records how it went: the
+  // notice prints in the case history as served that way, and proof of service is checked
+  // against it. No default, as on "Issue a notice": speed post or email used to be filled
+  // in for the officer, and a notice left at the default was recorded as sent that way.
+  const [serviceMode, setServiceMode] = useState<string>('');
+  // How the officer knows the day it went: a letter confirmed late from the dispatch book is
+  // a date from the paper register, and the history marks it so.
+  const [dateSource, setDateSource] = useState<DateSource>('recorded');
   const [attached, setAttached] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -81,6 +88,7 @@ export function Composer({
   const busy = drafting.pending || recording.pending;
 
   const needsRespondent = RESPONDENT_KINDS.has(kind);
+  const isNotice = Boolean(draft && (NOTICE_LETTER_KINDS as readonly string[]).includes(draft.kind));
 
   function compose(e: React.FormEvent) {
     e.preventDefault();
@@ -105,7 +113,8 @@ export function Composer({
       (d) => {
         setDraft(d);
         setAttached(new Set());
-        setServiceMode(d.requiresRegistrarSignature ? 'speed_post' : 'email');
+        setServiceMode('');
+        setDateSource('recorded');
       },
     );
   }
@@ -136,7 +145,8 @@ export function Composer({
           credentials: 'include',
           body: JSON.stringify({
             sentAt: sentOn,
-            serviceMode,
+            ...(isNotice ? { serviceMode } : {}),
+            dateSource,
             caseRespondentId: needsRespondent ? respondentId : null,
           }),
         });
@@ -368,19 +378,40 @@ export function Composer({
                 </label>
 
                 <label>
-                  How it went
+                  How do you know?
                   <select
-                    value={serviceMode}
+                    value={dateSource}
                     disabled={busy}
-                    onChange={(e) => setServiceMode(e.target.value)}
+                    onChange={(e) => setDateSource(e.target.value as DateSource)}
                   >
-                    {SERVICE_MODES.map((value) => (
+                    {DATE_SOURCES.map((value) => (
                       <option key={value} value={value}>
-                        {SERVICE_MODE_LABEL[value]}
+                        {DATE_SOURCE_LABEL[value]}
                       </option>
                     ))}
                   </select>
                 </label>
+
+                {isNotice && (
+                  <label>
+                    How it went
+                    <select
+                      value={serviceMode}
+                      required
+                      disabled={busy}
+                      onChange={(e) => setServiceMode(e.target.value)}
+                    >
+                      <option value="" disabled>
+                        Choose how it went
+                      </option>
+                      {SERVICE_MODES.map((value) => (
+                        <option key={value} value={value}>
+                          {SERVICE_MODE_LABEL[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
                 {needsRespondent && (
                   <p className="form-note">

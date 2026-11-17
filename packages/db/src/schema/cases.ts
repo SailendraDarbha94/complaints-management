@@ -358,6 +358,18 @@ export const caseStateHistory = pgTable(
     /** True when the engine raised it (ALL_RESPONDENTS_RESOLVED), not a person. */
     isSystem: boolean('is_system').notNull().default(false),
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Where the date came from (migration 0024), for the steps that write no milestone to
+     * carry it: a hold, a resume, a drop, "ready for the committee". NULL on rows written
+     * before 0024, when nobody was asked; those print unmarked. No default, so a writer that
+     * forgets to say leaves NULL rather than claiming "recorded".
+     */
+    dateSource: dateSourceEnum('date_source'),
+    /**
+     * When the row was entered (0024). Rows from before 0024 hold the moment the migration
+     * ran, so it is read only where date_source is set (case-history-sources.ts).
+     */
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('case_state_history_case_ix').on(t.councilId, t.caseFileId, t.occurredAt)],
 );

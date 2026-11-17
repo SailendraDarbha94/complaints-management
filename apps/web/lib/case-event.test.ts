@@ -239,7 +239,8 @@ describe('caseEventInput', () => {
       today,
       now,
     );
-    expect(backfilled.occurredAt?.toISOString()).toBe('2026-08-04T00:00:00.000Z');
+    // Midday in Bengaluru on the day typed, as a notice's date is read - not midnight UTC.
+    expect(backfilled.occurredAt?.toISOString()).toBe('2026-08-04T06:00:00.000Z');
     expect(backfilled.dateSource).toBe('from_physical_register');
   });
 
@@ -270,6 +271,118 @@ describe('caseEventInput', () => {
         now,
       ),
     ).toThrow(/Say how the notice was sent/);
+  });
+});
+
+/**
+ * "When did this happen?" and "How do you know?" (case history, step 3). The form asks
+ * both on every step; for a notice only the second, beside "Date it went out", which stays
+ * the step's date. Every refusal is a sentence the officer can act on.
+ */
+describe('when it happened, and how the officer knows', () => {
+  const now = new Date('2026-10-16T03:30:00Z'); // 9am in Bengaluru
+  const today = '2026-10-16';
+  const input = (event: string, body: unknown) => caseEventInput(event, body, today, now);
+
+  it('reads a typed day as midday in Bengaluru, exactly as a notice date is read', () => {
+    const hold = input('PUT_ON_HOLD', { reason: 'Before the court', occurredAt: '2026-09-02', dateSource: 'estimated_by_officer' });
+    expect(hold.occurredAt?.toISOString()).toBe('2026-09-02T06:00:00.000Z');
+    expect(hold.occurredAt?.getTime()).toBe(timestampOfTypedDate('2026-09-02').getTime());
+    expect(hold.dateSource).toBe('estimated_by_officer');
+    // A full timestamp is taken as the moment it already is.
+    expect(input('RESUME', { occurredAt: '2026-10-01T09:15:00Z' }).occurredAt?.toISOString()).toBe('2026-10-01T09:15:00.000Z');
+  });
+
+  it('leaves the moment to the register when no day is typed: recorded as it happened, today', () => {
+    const resumed = input('RESUME', { dateSource: 'recorded' });
+    expect(resumed.occurredAt).toBeUndefined();
+    expect(resumed.dateSource).toBe('recorded');
+  });
+
+  it.each([
+    ['from the paper register', 'from_physical_register'],
+    ['my estimate', 'estimated_by_officer'],
+  ])('refuses "%s" with no date to go with it, in words', (_name, dateSource) => {
+    expect(() => input('PUT_ON_HOLD', { reason: 'Before the court', dateSource })).toThrow(
+      /needs the date itself\. Give the day it happened\./,
+    );
+  });
+
+  it('refuses an answer to "How do you know?" that is not one of the three, in words', () => {
+    expect(() => input('RESUME', { occurredAt: '2026-10-01', dateSource: 'hearsay' })).toThrow(
+      /Say how you know the date: recorded as it happened, from the paper register, or your estimate\./,
+    );
+  });
+
+  it('takes "How do you know?" beside a notice\'s "Date it went out", which stays the step\'s date', () => {
+    const n = input('ISSUE_RESPONDENT_NOTICE', {
+      caseRespondentId: RESPONDENT_ID,
+      dateSource: 'from_physical_register',
+      notice: { serviceMode: 'registered_post_ad', sentAt: '2026-03-02' },
+    });
+    expect(n.dateSource).toBe('from_physical_register');
+    expect(n.occurredAt?.toISOString()).toBe('2026-03-02T06:00:00.000Z');
+    expect(n.notice?.sentAt.toISOString()).toBe('2026-03-02T06:00:00.000Z');
+  });
+
+  it('takes a notice whose step date is the same day it went out', () => {
+    const n = input('ISSUE_RESPONDENT_NOTICE', {
+      caseRespondentId: RESPONDENT_ID,
+      occurredAt: '2026-03-02',
+      notice: { serviceMode: 'speed_post', sentAt: '2026-03-02' },
+    });
+    expect(n.occurredAt?.getTime()).toBe(n.notice?.sentAt.getTime());
+  });
+
+  it('refuses a notice whose step date differs from the day it went out, in words', () => {
+    expect(() =>
+      input('ISSUE_RESPONDENT_NOTICE', {
+        caseRespondentId: RESPONDENT_ID,
+        occurredAt: '2026-03-05',
+        notice: { serviceMode: 'speed_post', sentAt: '2026-03-02' },
+      }),
+    ).toThrow(/A notice has one date, the day it went out\./);
+  });
+
+  it('takes a reason or a decision of 1,000 characters, and refuses one longer, in words', () => {
+    const words = 'a'.repeat(1000);
+    expect(input('RECORD_DECISION', { reason: words }).reason).toBe(words);
+    for (const event of ['RECORD_DECISION', 'PUT_ON_HOLD', 'RESUME', 'RECORD_RESPONDENT_REPLY']) {
+      expect(() =>
+        input(event, { reason: `${words}b`, ...(event === 'RECORD_RESPONDENT_REPLY' ? { caseRespondentId: RESPONDENT_ID } : {}) }),
+      ).toThrow(/longer than 1,000 characters\. Shorten it/);
+    }
+  });
+
+  it('passes an optional note on a decision, a resume and a reply through to the engine', async () => {
+    expect((await post('RECORD_DECISION', { reason: 'Warned; to attend a course.', dateSource: 'recorded' })).status).toBe(200);
+    expect((await post('RESUME', { reason: 'The court has disposed of the matter.', occurredAt: '2026-10-01', dateSource: 'recorded' })).status).toBe(200);
+    expect(
+      (await post('RECORD_RESPONDENT_REPLY', { caseRespondentId: RESPONDENT_ID, reason: 'By registered post.', dateSource: 'recorded' })).status,
+    ).toBe(200);
+    expect(state.applied.map((a) => (a as { reason?: string }).reason)).toEqual([
+      'Warned; to attend a course.',
+      'The court has disposed of the matter.',
+      'By registered post.',
+    ]);
+    expect((state.applied[1] as { occurredAt: Date }).occurredAt.toISOString()).toBe('2026-10-01T06:00:00.000Z');
+  });
+
+  it('every refusal reaches the officer as plain words, never field paths or Zod vocabulary', async () => {
+    for (const [event, body] of [
+      ['PUT_ON_HOLD', { reason: 'x reason', dateSource: 'estimated_by_officer' }],
+      ['RESUME', { occurredAt: '2026-10-01', dateSource: 'hearsay' }],
+      ['RECORD_DECISION', { reason: 'z'.repeat(1001) }],
+      [
+        'ISSUE_RESPONDENT_NOTICE',
+        { caseRespondentId: RESPONDENT_ID, occurredAt: '2026-03-05', notice: { serviceMode: 'email', sentAt: '2026-03-02' } },
+      ],
+    ] as const) {
+      const res = await post(event, body);
+      expect(res.status, event).toBe(400);
+      expect(res.body.message, event).not.toMatch(/notice\.|Invalid|Expected|Required|String must/);
+    }
+    expect(state.applied).toHaveLength(0);
   });
 });
 

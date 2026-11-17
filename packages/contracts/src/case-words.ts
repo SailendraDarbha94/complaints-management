@@ -379,11 +379,14 @@ export function reminderOutcomeWords(outcome: {
  */
 export const STANDING_NOTES = {
   // A typed date is the day the officer gave, which can be weeks before it was entered; so
-  // "unmarked" cannot simply mean "the day it was entered".
+  // "unmarked" cannot simply mean "the day it was entered". Since the form began asking
+  // "When did this happen?", every step carries the day the officer gave; steps recorded
+  // before that carry the day the button was pressed, and the note must say both.
   unmarked:
     'Unmarked dates are as recorded in this system: for a notice or letter, the day the ' +
-    'officer gave as the day it went out; for an email, the date it bears; for anything ' +
-    'else, the day it was entered.',
+    'officer gave as the day it went out; for an email, the date it bears; for any other ' +
+    'step, the day the officer gave as the day it happened, or, for a step recorded before ' +
+    'this system asked, the day it was entered.',
   /** Office copy only: the committee copy does not show the day an entry was made. */
   enteredLater: 'Where an entry was made on a later day, that day is shown beside it.',
   entryDays: 'Dates of papers, and of naming a respondent, are the day they were entered in this system.',
