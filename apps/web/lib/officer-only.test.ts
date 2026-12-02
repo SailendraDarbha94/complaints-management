@@ -134,6 +134,7 @@ const MUST_BE_OFFICER_ONLY = [
   'register/export.csv:GET',
   'rti:GET',
   'cases/[id]/letters:POST', // letters have no read of their own; they come with the case
+  'cases/[id]/respondents:PATCH', // a dentist's phone, email and address, on every case naming them
   'templates:GET',
   'assistant/report:GET',
 ];

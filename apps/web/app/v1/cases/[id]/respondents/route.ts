@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { respondentContactInput } from '@/lib/respondent-contact';
 import { jsonBody, withAuth } from '@/lib/route';
 
 export const runtime = 'nodejs';
@@ -46,4 +47,18 @@ export const POST = withAuth<{ id: string }>(async ({ req, params, tx, ctx, serv
     ...body,
     ...('email' in body ? { email: body.email || null } : {}),
   });
+});
+
+/**
+ * Correct how to reach a dentist named on the case: phone, email and postal address.
+ *
+ * The respondent's id travels in the body rather than in the address, so this stays one
+ * route with the add. The change is to the person, so it shows on every case that names
+ * them, and never touches the Council's register of dentists (RespondentService.updateContact).
+ * The officer's alone, as every route is unless it says otherwise (ADR-0003). The body is
+ * read by lib/respondent-contact.ts.
+ */
+export const PATCH = withAuth<{ id: string }>(async ({ req, params, tx, ctx, services }) => {
+  const input = respondentContactInput(params.id, await jsonBody(req));
+  return services.respondents.updateContact(tx, ctx, input);
 });

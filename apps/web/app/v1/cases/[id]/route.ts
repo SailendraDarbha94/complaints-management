@@ -42,6 +42,19 @@ export const GET = withAuth<{ id: string }>(async ({ params, tx, ctx, services }
                          AND jsonb_array_length(p.address_lines) > 0 THEN p.address_lines
                     WHEN jsonb_typeof(rd.address_lines) = 'array' THEN rd.address_lines
                END AS address_lines,
+               -- The same two sources apart, for the "Edit contact details" form: it says
+               -- which values are the register's, and an edit changes only the person's own.
+               p.mobile AS own_mobile, p.email AS own_email, p.address_lines AS own_address_lines,
+               rd.mobile AS register_mobile, rd.email AS register_email,
+               rd.address_lines AS register_address_lines,
+               -- Other cases naming the same person, not cancelled: an edit shows on all of
+               -- them, and the form says so before saving (RespondentService.updateContact).
+               (SELECT count(DISTINCT cpo.case_file_id)::int
+                  FROM case_party cpo JOIN case_file co ON co.id = cpo.case_file_id
+                 WHERE cpo.party_id = p.id AND cpo.case_file_id <> cr.case_file_id
+                   AND cpo.council_id = ${ctx.councilId}::uuid
+                   AND co.council_id = ${ctx.councilId}::uuid
+                   AND co.deleted_at IS NULL) AS other_cases,
                (SELECT max(rn.sent_at) FROM respondent_notice rn
                  WHERE rn.case_respondent_id = cr.id) AS last_notice_at,
                (SELECT max(rn.reply_received_at) FROM respondent_notice rn

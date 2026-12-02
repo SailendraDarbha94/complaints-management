@@ -138,6 +138,15 @@ export interface CaseRespondent {
   mobile: string | null;
   email: string | null;
   address_lines: string[] | null;
+  /** The person's own record alone, and the register's alone: what the edit form tells apart. */
+  own_mobile: string | null;
+  own_email: string | null;
+  own_address_lines: string[] | null;
+  register_mobile: string | null;
+  register_email: string | null;
+  register_address_lines: string[] | null;
+  /** Other cases, not cancelled, that name the same person: an edit shows on them too. */
+  other_cases: number;
   last_notice_at: string | null;
   replied_at: string | null;
 }

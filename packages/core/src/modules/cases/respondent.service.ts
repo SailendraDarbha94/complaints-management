@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
 import type { PartyRole } from '@ksdc/contracts';
-import { ConflictError, DomainError } from '../../common/domain-error.js';
+import { ConflictError, DomainError, NotFoundError } from '../../common/domain-error.js';
 import { Logger } from '../../common/logger.js';
 import type { EngineContext } from '../followups/followup.service.js';
 import { assertCaseLive } from './case-guard.js';
@@ -71,6 +71,66 @@ export interface AddRespondentInput {
   isEstablishment?: boolean;
   note?: string | null;
 }
+
+/**
+ * The audit event a change to a respondent's phone, email or address records, tagged with
+ * the case it was made from. The party row's own trigger records the change too, but a
+ * party belongs to no case, so without this the change would show against nothing.
+ * Issued copies of the case history count it by the person, not the case it was made
+ * from, on whichever copies print that person's contact details (case-history-copy.service).
+ */
+export const RESPONDENT_CONTACT_ACTION = 'RESPONDENT_CONTACT_CHANGED';
+
+/** As many address lines as an envelope has room for, and each one a line, not a paragraph. */
+export const ADDRESS_MAX_LINES = 6;
+export const ADDRESS_LINE_MAX_LENGTH = 200;
+
+/** What the officer is told when a change of contact details is refused, word for word. */
+export const CONTACT_MESSAGES = {
+  notOnCase: 'That dentist is not named on this case. Reload the page and try again.',
+  email: 'That is not an email address. Check it, or leave the box empty.',
+  phone:
+    'That does not look like a phone number. Use 6 to 15 digits; spaces, +, - and ' +
+    'brackets are fine. Or leave the box empty.',
+  addressLines:
+    `An address can have at most ${ADDRESS_MAX_LINES} lines. Put more than one part on a ` +
+    'line, separated by commas.',
+  addressLine:
+    `One line of the address is longer than ${ADDRESS_LINE_MAX_LENGTH} characters. Break it ` +
+    'over two lines.',
+} as const;
+
+export interface UpdateContactInput {
+  caseFileId: string;
+  /** The respondent on THIS case: case_respondent.id, the id the case page holds. */
+  caseRespondentId: string;
+  /** An empty value clears the person's own record of it. */
+  mobile: string | null;
+  email: string | null;
+  addressLines: string[];
+}
+
+/** What the case page shows after the change, and where each value comes from. */
+export interface RespondentContact {
+  mobile: string | null;
+  email: string | null;
+  addressLines: string[];
+  /** True where nothing is on the person's own record, so the register's value shows. */
+  fromRegister: { mobile: boolean; email: boolean; addressLines: boolean };
+  /** How many other cases, not cancelled, name the same person: the change shows on them too. */
+  otherCases: number;
+}
+
+interface ContactValues {
+  mobile: string | null;
+  email: string | null;
+  addressLines: string[];
+}
+
+/** Digits, spaces, +, - and brackets, and nothing else. */
+const PHONE_CHARACTERS = /^[0-9+\-\s()]+$/;
+/** Deliberately forgiving: one @, something either side, and a dot in the domain. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export class RespondentService {
   private readonly log = new Logger('respondents');
@@ -265,6 +325,153 @@ export class RespondentService {
     };
   }
 
+  /**
+   * Correct how to reach a respondent: their phone, email and postal address.
+   *
+   * Written to the PERSON (party), never to the Council's register of dentists: that
+   * register is the Council's record of who is registered, kept by its own process, and a
+   * case officer's correction does not belong in it. An empty value clears the person's
+   * own. Where the person has nothing of their own the case page shows the register's
+   * value, but nothing else does: notices, letters and mail matching read the person's own
+   * record alone. So the form sends what each box shows, the register's value included
+   * (apps/web/lib/respondent-contact-request.ts).
+   *
+   * A party is reused across cases - that is how a dentist's complaints join up into one
+   * history - so a change made here shows on every case that names them. The answer says
+   * how many other cases that is; the form says so before the officer saves.
+   *
+   * Refused on a cancelled case, as every write onto one is (case-guard). Allowed on a
+   * closed one: the person is the same person on their other cases, and a wrong phone
+   * number does not become right because one complaint about them was closed.
+   */
+  async updateContact(tx: Tx, ctx: EngineContext, input: UpdateContactInput): Promise<RespondentContact> {
+    const live = await assertCaseLive(tx, ctx, input.caseFileId);
+    const next = this.checkContact(input);
+
+    // The respondent must be on THIS case: an id from another case, or another council, is
+    // "not named on this case" rather than a quiet write to somebody else's record. The
+    // person's row is locked so two saves from two tabs cannot interleave their before and
+    // after in the audit trail.
+    const found = await tx.execute<{
+      party_id: string;
+      full_name: string;
+      mobile: string | null;
+      email: string | null;
+      address_lines: unknown;
+      rd_mobile: string | null;
+      rd_email: string | null;
+      rd_address_lines: unknown;
+    }>(sql`
+      SELECT p.id AS party_id, p.full_name, p.mobile, p.email, p.address_lines,
+             rd.mobile AS rd_mobile, rd.email AS rd_email, rd.address_lines AS rd_address_lines
+      FROM case_respondent cr
+      JOIN case_party cp ON cp.id = cr.case_party_id AND cp.council_id = ${ctx.councilId}::uuid
+      JOIN party p ON p.id = cp.party_id AND p.council_id = ${ctx.councilId}::uuid
+      LEFT JOIN registered_dentist rd
+        ON rd.id = p.registered_dentist_id AND rd.council_id = ${ctx.councilId}::uuid
+      WHERE cr.council_id = ${ctx.councilId}::uuid
+        AND cr.case_file_id = ${input.caseFileId}::uuid
+        AND cr.id = ${input.caseRespondentId}::uuid
+      FOR UPDATE OF p
+    `);
+    const row = found.rows[0];
+    if (!row) throw new NotFoundError(CONTACT_MESSAGES.notOnCase);
+
+    const before: ContactValues = {
+      mobile: row.mobile,
+      email: row.email,
+      addressLines: linesOf(row.address_lines),
+    };
+
+    // Saving the form unchanged is not a change, and must not read as one in the audit
+    // trail or count as a "change since" on an issued copy of the case history.
+    if (!sameContact(before, next)) {
+      await tx.execute(sql`
+        UPDATE party
+        SET mobile = ${next.mobile},
+            -- Digits only, exactly as createParty() does, so search still finds them by
+            -- phone however the number was typed.
+            mobile_normalised = ${next.mobile ? next.mobile.replace(/\D/g, '') : null},
+            email = ${next.email},
+            address_lines = ${JSON.stringify(next.addressLines)}::jsonb
+        WHERE council_id = ${ctx.councilId}::uuid AND id = ${row.party_id}::uuid
+      `);
+
+      // In p_before and p_after, which the chain hashes: who, on which case, from what to what.
+      const said = (v: ContactValues) => ({
+        kind: 'respondent_contact',
+        caseRespondentId: input.caseRespondentId,
+        fullName: row.full_name,
+        ...v,
+      });
+      await tx.execute(sql`
+        SELECT audit.append(
+          ${ctx.councilId}::uuid, ${RESPONDENT_CONTACT_ACTION}, 'party', ${row.party_id}::uuid,
+          ${input.caseFileId}::uuid, ${JSON.stringify(said(before))}::jsonb,
+          ${JSON.stringify(said(next))}::jsonb, NULL
+        )
+      `);
+      this.log.log(`contact details of ${row.full_name} changed from ${live.caseNumber}`);
+    }
+
+    const other = await tx.execute<{ n: number }>(sql`
+      SELECT count(DISTINCT cp.case_file_id)::int AS n
+      FROM case_party cp
+      JOIN case_file c ON c.id = cp.case_file_id AND c.council_id = ${ctx.councilId}::uuid
+      WHERE cp.council_id = ${ctx.councilId}::uuid
+        AND cp.party_id = ${row.party_id}::uuid
+        AND cp.case_file_id <> ${input.caseFileId}::uuid
+        -- A cancelled case is on no list and was never a complaint; see search().
+        AND c.deleted_at IS NULL
+    `);
+
+    // What the case page will show, by the same rule as its query (GET /v1/cases/[id]):
+    // the person's own value, else the register's.
+    const registerLines = linesOf(row.rd_address_lines);
+    return {
+      mobile: next.mobile ?? (row.rd_mobile || null),
+      email: next.email ?? (row.rd_email || null),
+      addressLines: next.addressLines.length > 0 ? next.addressLines : registerLines,
+      fromRegister: {
+        mobile: !next.mobile && Boolean(row.rd_mobile),
+        email: !next.email && Boolean(row.rd_email),
+        addressLines: next.addressLines.length === 0 && registerLines.length > 0,
+      },
+      otherCases: other.rows[0]?.n ?? 0,
+    };
+  }
+
+  /**
+   * Tidy what was typed and refuse what cannot be right, in words.
+   *
+   * Kept forgiving on purpose. Indian numbers arrive as "+91 98450 12345", "080-2222 3333"
+   * and "(080) 22223333", and a rule strict enough to reject a real number would only push
+   * the officer into leaving it out. So: the characters a phone number is written with, and
+   * a sensible count of digits.
+   */
+  private checkContact(input: UpdateContactInput): ContactValues {
+    const mobile = input.mobile?.trim() || null;
+    if (mobile) {
+      const digits = mobile.replace(/\D/g, '').length;
+      if (!PHONE_CHARACTERS.test(mobile) || digits < 6 || digits > 15 || mobile.length > 40) {
+        throw new DomainError(CONTACT_MESSAGES.phone);
+      }
+    }
+
+    // Lower-cased, as createParty() stores it, so a reply from this address in the inward
+    // mail is matched to the case whatever case the dentist typed it in.
+    const email = input.email?.trim().toLowerCase() || null;
+    if (email && !EMAIL.test(email)) throw new DomainError(CONTACT_MESSAGES.email);
+
+    const addressLines = (input.addressLines ?? []).map((l) => l.trim()).filter((l) => l !== '');
+    if (addressLines.length > ADDRESS_MAX_LINES) throw new DomainError(CONTACT_MESSAGES.addressLines);
+    if (addressLines.some((l) => l.length > ADDRESS_LINE_MAX_LENGTH)) {
+      throw new DomainError(CONTACT_MESSAGES.addressLine);
+    }
+
+    return { mobile, email, addressLines };
+  }
+
   /** Reuse a person the register already holds, after checking they are ours. */
   private async useExisting(tx: Tx, ctx: EngineContext, partyId: string): Promise<string> {
     const found = await tx.execute<{ id: string }>(
@@ -347,4 +554,18 @@ export class RespondentService {
 
     return partyId;
   }
+}
+
+/** An address as stored: a jsonb array of lines, or nothing usable. */
+function linesOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((l): l is string => typeof l === 'string') : [];
+}
+
+function sameContact(a: ContactValues, b: ContactValues): boolean {
+  return (
+    (a.mobile ?? null) === b.mobile &&
+    (a.email ?? null) === b.email &&
+    a.addressLines.length === b.addressLines.length &&
+    a.addressLines.every((l, i) => l === b.addressLines[i])
+  );
 }

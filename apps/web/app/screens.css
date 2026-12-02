@@ -733,6 +733,36 @@ label.checkbox {
   flex-wrap: wrap;
 }
 
+/* "Edit contact details": opens under the respondent it belongs to, in the narrow side
+   column, so every box takes the full width and the buttons wrap rather than clip. */
+.contact-edit {
+  display: block;
+  margin-top: 2px;
+}
+.contact-form {
+  max-width: none;
+  margin: 8px 0 4px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--rule-soft);
+}
+.contact-form input,
+.contact-form textarea {
+  width: 100%;
+}
+.contact-form .rti-hint {
+  margin: 4px 0 0;
+  /* A hint can end with the register's email address, one long word with no spaces in it;
+     without this it runs past the panel's edge and is clipped (as the panel's own email
+     line is kept from doing by .wrap). */
+  overflow-wrap: anywhere;
+}
+.contact-form .contact-shared {
+  color: var(--ink-2);
+}
+.contact-form .action-buttons {
+  flex-wrap: wrap;
+}
+
 /* ── Today: acting on a row without leaving the queue ─────────────────── */
 
 .row-actions {

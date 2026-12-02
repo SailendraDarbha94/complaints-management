@@ -18,6 +18,7 @@ import { DomainError, NotFoundError } from '../../common/domain-error.js';
 import { allocateSerial } from '../../common/serials.js';
 import { dayOf } from './case-history.js';
 import { HISTORY_EXPORT_ACTION, buildHistoryCopy, type BuiltHistoryCopy } from './case-history-print.js';
+import { RESPONDENT_CONTACT_ACTION } from './respondent.service.js';
 
 /**
  * Numbered, frozen copies of the Case history (docs/case-history-plan.md section 2.2,
@@ -583,21 +584,47 @@ export class CaseHistoryCopyService {
    * nothing a copy says: printing and issuing (EXPORT_*), issued copies, their numbers, and
    * - on a committee copy, which prints no reminders - the reminders' own comings and goings.
    * Shared by open() ("changes since this copy") and checkDrawn().
+   *
+   * A change to a person's phone, email or address (RESPONDENT_CONTACT_ACTION) is counted by
+   * whom it is about, not by the case it was made from. One person's record serves every
+   * case that names them, and the only place a copy prints contact details is the office
+   * copy's list of who is involved - which lists everyone on the case BUT the respondents.
+   * So the change counts on an office copy of any case naming that person in such a role,
+   * whichever case it was made from, and on no other copy: neither a committee copy, which
+   * prints no contact details, nor a copy that shows the person only as a respondent, whose
+   * contact details no copy prints.
    */
   private async changesAfter(tx: Tx, ctx: EngineContext, caseFileId: string, seq: number, copy: HistoryCopy): Promise<number> {
     const changes = await tx.execute<{ n: number }>(sql`
-      SELECT count(*)::int AS n
-      FROM audit.events e
-      WHERE e.council_id = ${ctx.councilId}::uuid
-        AND e.case_file_id = ${caseFileId}::uuid
-        AND e.seq > ${seq}
-        AND left(e.action, 7) <> 'EXPORT_'
-        AND coalesce(e.entity_table, '') <> 'case_history_copy'
-        AND NOT (
-          coalesce(e.entity_table, '') = 'number_allocation'
-          AND coalesce(e.after ->> 'series', e.before ->> 'series') = ${CASE_HISTORY_SERIES}
-        )
-        AND (${copy} = 'office' OR coalesce(e.entity_table, '') <> 'follow_up')
+      SELECT (
+        SELECT count(*)::int
+        FROM audit.events e
+        WHERE e.council_id = ${ctx.councilId}::uuid
+          AND e.case_file_id = ${caseFileId}::uuid
+          AND e.seq > ${seq}
+          AND left(e.action, 7) <> 'EXPORT_'
+          AND e.action <> ${RESPONDENT_CONTACT_ACTION}
+          AND coalesce(e.entity_table, '') <> 'case_history_copy'
+          AND NOT (
+            coalesce(e.entity_table, '') = 'number_allocation'
+            AND coalesce(e.after ->> 'series', e.before ->> 'series') = ${CASE_HISTORY_SERIES}
+          )
+          AND (${copy} = 'office' OR coalesce(e.entity_table, '') <> 'follow_up')
+      ) + (
+        SELECT count(*)::int
+        FROM audit.events e
+        WHERE ${copy} = 'office'
+          AND e.council_id = ${ctx.councilId}::uuid
+          AND e.entity_table = 'party'
+          AND e.action = ${RESPONDENT_CONTACT_ACTION}
+          AND e.seq > ${seq}
+          -- The same roles the office copy lists with contact details (case-history-sources).
+          AND e.entity_id IN (
+            SELECT cp.party_id FROM case_party cp
+            WHERE cp.council_id = ${ctx.councilId}::uuid AND cp.case_file_id = ${caseFileId}::uuid
+              AND cp.role NOT IN ('respondent_dentist', 'respondent_establishment')
+          )
+      ) AS n
     `);
     return changes.rows[0]?.n ?? 0;
   }

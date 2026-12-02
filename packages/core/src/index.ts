@@ -123,9 +123,15 @@ export {
 // A case cancelled as opened in error is frozen; every write onto a case asks this first.
 export { assertCaseLive, CaseCancelledError, type LiveCase } from './modules/cases/case-guard.js';
 export {
+  ADDRESS_LINE_MAX_LENGTH,
+  ADDRESS_MAX_LINES,
+  CONTACT_MESSAGES,
+  RESPONDENT_CONTACT_ACTION,
   RespondentService,
   type AddRespondentInput,
   type RespondentCandidate,
+  type RespondentContact,
+  type UpdateContactInput,
 } from './modules/cases/respondent.service.js';
 export { FollowupService, type EngineContext } from './modules/followups/followup.service.js';
 export { QueueService } from './modules/followups/queue.service.js';

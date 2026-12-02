@@ -485,6 +485,53 @@ describe('opening a copy again', () => {
     expect((await asOfficer((tx) => copies.open(tx, ctx, office.id))).changesSince).toBe(reminderEvents.rows[0]!.n);
   });
 
+  it('counts a change to a person’s contact details on the copies that print them, whichever case it was made from', async () => {
+    // One person, the complainant on case B and named as a respondent on case A. The office
+    // copy of B prints their phone; no copy prints a respondent's contact details, and a
+    // committee copy prints nobody's.
+    const caseB = await asOfficer(aCase);
+    const caseA = await asOfficer(aCase);
+    const { caseRespondentId } = await asOfficer(async (tx) => {
+      const p = await tx.execute<{ party_id: string }>(sql`
+        SELECT party_id FROM case_party WHERE case_file_id = ${caseB}::uuid AND role = 'complainant'`);
+      return respondents.add(tx, ctx, { caseFileId: caseA, partyId: p.rows[0]!.party_id });
+    });
+    const issue = (caseFileId: string, copy: 'office' | 'committee', drawnAt?: number) =>
+      asOfficer((tx) =>
+        copies.issue(tx, ctx, caseFileId, {
+          copy,
+          purpose: copy === 'office' ? 'office_record' : 'outside',
+          recipient: copy === 'office' ? 'The office file' : 'Expert, GDCRI',
+          drawnAt,
+        }),
+      );
+    const officeB = await issue(caseB, 'office');
+    const committeeB = await issue(caseB, 'committee');
+    const officeA = await issue(caseA, 'office');
+    const committeeA = await issue(caseA, 'committee');
+    const drawnOfficeB = await asOfficer((tx) => generateCaseHistory(tx, ctx, caseB, { copy: 'office' }));
+    const drawnCommitteeA = await asOfficer((tx) => generateCaseHistory(tx, ctx, caseA, { copy: 'committee' }));
+
+    // The phone is corrected from case A.
+    await asOfficer((tx) =>
+      respondents.updateContact(tx, ctx, { caseFileId: caseA, caseRespondentId, mobile: '98450 22222', email: null, addressLines: [] }),
+    );
+    const printed = await asOfficer((tx) => generateCaseHistory(tx, ctx, caseB, { copy: 'office' }));
+    expect(printed.history.parties.find((p) => p.role === 'complainant')?.mobile).toBe('98450 22222');
+
+    // B's office copy printed the old number: the record has moved on from it.
+    expect((await asOfficer((tx) => copies.open(tx, ctx, officeB.id))).changesSince).toBe(1);
+    // Nothing the other copies print has changed.
+    expect((await asOfficer((tx) => copies.open(tx, ctx, committeeB.id))).changesSince).toBe(0);
+    expect((await asOfficer((tx) => copies.open(tx, ctx, officeA.id))).changesSince).toBe(0);
+    expect((await asOfficer((tx) => copies.open(tx, ctx, committeeA.id))).changesSince).toBe(0);
+
+    // A page of B's office copy drawn before the change is no longer the record; a
+    // committee copy of A drawn before it still is.
+    await expect(issue(caseB, 'office', drawnOfficeB.reference)).rejects.toThrow(COPY_MESSAGES.changedSinceDrawn);
+    await expect(issue(caseA, 'committee', drawnCommitteeA.reference)).resolves.toMatchObject({ recipient: 'Expert, GDCRI' });
+  });
+
   it('answers in plain words for a copy that is not there', async () => {
     await expect(asOfficer((tx) => copies.open(tx, ctx, randomUUID()))).rejects.toThrow('That issued copy is not in this register.');
   });

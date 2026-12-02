@@ -36,6 +36,7 @@ import { RespondentsPanel } from './add-respondent';
 import { CancelCasePanel, RestoreCase } from './cancel-case';
 import { CaseActions } from './case-actions';
 import { DocumentUpload } from './document-upload';
+import { EditContact } from './edit-contact';
 import { LettersTable } from './letters-table';
 
 export const dynamic = 'force-dynamic';
@@ -431,14 +432,36 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                     {r.mobile && (
                       <span className="meta">
                         <a href={`tel:${r.mobile.replace(/\s/g, '')}`}>{r.mobile}</a>
+                        {!r.own_mobile && <RegisterMark />}
                       </span>
                     )}
-                    {r.email && <span className="meta wrap">{r.email}</span>}
+                    {r.email && (
+                      <span className="meta wrap">
+                        {r.email}
+                        {!r.own_email && <RegisterMark />}
+                      </span>
+                    )}
                     {r.address_lines && r.address_lines.length > 0 && (
-                      <span className="meta">{r.address_lines.join(', ')}</span>
+                      <span className="meta">
+                        {r.address_lines.join(', ')}
+                        {!(r.own_address_lines && r.own_address_lines.length > 0) && <RegisterMark />}
+                      </span>
                     )}
                     {!r.mobile && !r.email && !(r.address_lines && r.address_lines.length > 0) && (
                       <span className="meta muted">No phone, email or address recorded.</span>
+                    )}
+                    {/* Notices and letters are addressed from the person's own record only
+                        (merge-context), and a reply is recognised by that email - never by
+                        the register's. Said here, where the register's value is on show. */}
+                    {((r.mobile && !r.own_mobile) ||
+                      (r.email && !r.own_email) ||
+                      (r.address_lines &&
+                        r.address_lines.length > 0 &&
+                        !(r.own_address_lines && r.own_address_lines.length > 0))) && (
+                      <span className="meta warn">
+                        Notices and letters use only details saved on this person&apos;s record. To use
+                        the register&apos;s, open Edit contact details and save.
+                      </span>
                     )}
                     <span className={`chip chip-${r.notice_state}`}>
                       {label(NOTICE_STATE_LABEL, r.notice_state)}
@@ -456,6 +479,10 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                         Notice ladder exhausted — ex parte is available.
                       </span>
                     )}
+                    {/* Hidden on a cancelled case, as every write is. Not on a closed one:
+                        the person is the same person on their other cases, and a wrong
+                        number does not become right because this complaint was closed. */}
+                    {!cancelled && <EditContact caseId={c.id} respondent={r} />}
                   </li>
                 ))}
               </ul>
@@ -494,6 +521,11 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       )}
     </main>
   );
+}
+
+/** Beside a respondent's phone, email or address taken from the dentists' register. */
+function RegisterMark() {
+  return <span className="muted"> · from the dentists&apos; register</span>;
 }
 
 function Section({
