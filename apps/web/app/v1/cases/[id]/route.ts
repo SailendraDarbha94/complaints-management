@@ -34,6 +34,14 @@ export const GET = withAuth<{ id: string }>(async ({ params, tx, ctx, services }
         SELECT cr.id, p.full_name, cr.notice_state, cr.notice_count,
                cr.ex_parte_eligible, cr.ex_parte_at, cr.dropped_at,
                rd.registration_no, rd.clinic_name,
+               -- How to reach them: what was typed on this case first, else the dentists'
+               -- register. Shown to the officer only (ADR-0003); notices go to these.
+               coalesce(nullif(p.mobile, ''), nullif(rd.mobile, '')) AS mobile,
+               coalesce(nullif(p.email, ''), nullif(rd.email, '')) AS email,
+               CASE WHEN jsonb_typeof(p.address_lines) = 'array'
+                         AND jsonb_array_length(p.address_lines) > 0 THEN p.address_lines
+                    WHEN jsonb_typeof(rd.address_lines) = 'array' THEN rd.address_lines
+               END AS address_lines,
                (SELECT max(rn.sent_at) FROM respondent_notice rn
                  WHERE rn.case_respondent_id = cr.id) AS last_notice_at,
                (SELECT max(rn.reply_received_at) FROM respondent_notice rn

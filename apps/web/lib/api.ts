@@ -134,6 +134,10 @@ export interface CaseRespondent {
   dropped_at: string | null;
   registration_no: string | null;
   clinic_name: string | null;
+  /** As typed on this case, else from the dentists' register. */
+  mobile: string | null;
+  email: string | null;
+  address_lines: string[] | null;
   last_notice_at: string | null;
   replied_at: string | null;
 }

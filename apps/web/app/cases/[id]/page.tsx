@@ -428,6 +428,18 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                     <strong>{r.full_name}</strong>
                     {r.registration_no && <span className="meta">Reg. {r.registration_no}</span>}
                     {r.clinic_name && <span className="meta">{r.clinic_name}</span>}
+                    {r.mobile && (
+                      <span className="meta">
+                        <a href={`tel:${r.mobile.replace(/\s/g, '')}`}>{r.mobile}</a>
+                      </span>
+                    )}
+                    {r.email && <span className="meta wrap">{r.email}</span>}
+                    {r.address_lines && r.address_lines.length > 0 && (
+                      <span className="meta">{r.address_lines.join(', ')}</span>
+                    )}
+                    {!r.mobile && !r.email && !(r.address_lines && r.address_lines.length > 0) && (
+                      <span className="meta muted">No phone, email or address recorded.</span>
+                    )}
                     <span className={`chip chip-${r.notice_state}`}>
                       {label(NOTICE_STATE_LABEL, r.notice_state)}
                     </span>
