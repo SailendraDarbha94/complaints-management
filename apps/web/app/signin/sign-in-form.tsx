@@ -25,8 +25,8 @@ export function SignInForm({ apiUrl, mode }: { apiUrl: string; mode: 'password' 
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   // One action for the form; only one of its steps is ever on screen. It stays pending from
-  // the press until /today has replaced this page, so the button cannot come back in the
-  // second or two between the session being set and the queue appearing.
+  // the press until the Dashboard (/) has replaced this page, so the button cannot come back
+  // in the second or two between the session being set and the Dashboard appearing.
   const action = useAction();
 
   async function post(path: string, body: unknown) {
@@ -63,7 +63,7 @@ export function SignInForm({ apiUrl, mode }: { apiUrl: string; mode: 'password' 
         }
       },
       (_result, router) => {
-        router.replace('/today');
+        router.replace('/');
         router.refresh();
       },
     );
@@ -81,7 +81,7 @@ export function SignInForm({ apiUrl, mode }: { apiUrl: string; mode: 'password' 
         }
       },
       (_result, router) => {
-        router.replace('/today');
+        router.replace('/');
         router.refresh();
       },
     );

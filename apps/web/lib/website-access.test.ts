@@ -85,7 +85,6 @@ const APP = join(process.cwd(), 'app');
 /** Pages that do not call the check, and why. Adding one is the decision. */
 const NOT_CHECKED: Record<string, string> = {
   'signin/page.tsx': 'Signing in has to work for everyone, before anyone is known.',
-  'page.tsx': 'Only redirects to /today, which is checked; it renders and fetches nothing.',
 };
 
 function pages(dir: string): string[] {

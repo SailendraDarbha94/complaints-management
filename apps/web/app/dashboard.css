@@ -1,0 +1,987 @@
+/*
+ * The Dashboard (app/page.tsx; plan 1.2 and 2.4).
+ *
+ * EVERY selector here starts with .dash, the class on the Dashboard's <main>. A stylesheet a
+ * page imports stays in the document after a client-side navigation to another page - a
+ * printed case history included - so an unscoped rule here could reach paper. .dash never
+ * exists on a history page.
+ *
+ * .dash is also a size container ("dash"), and each chart card is one ("chart"): every
+ * responsive rule keys off the space the content really has, sidebar or not.
+ */
+
+.dash {
+  /* A faint lift for a tile under the pointer; dark mode has no shadows (below). */
+  --dash-lift: 0 4px 14px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  /* The Chart | Table switch: Apple's segmented control. */
+  --dash-seg-track: rgba(118, 118, 128, 0.12);
+  --dash-seg-on: #ffffff;
+  --dash-seg-on-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+
+  container: dash / inline-size;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 32px 32px 80px;
+}
+
+/* 16 px sides on a phone. The page cannot ask its own container, so it asks the frame's
+   (and, on the unframed error page, the window - the same width there). */
+@container app (max-width: 599px) {
+  .dash {
+    padding: 24px 16px 64px;
+  }
+}
+@media (max-width: 599px) {
+  .dash {
+    padding: 24px 16px 64px;
+  }
+}
+
+/* Reading aloud only. */
+.dash .dash-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Header and notices ─────────────────────────────────────────────────── */
+
+.dash .dash-head {
+  margin-bottom: 20px;
+}
+.dash .dash-head h1 {
+  margin: 0;
+}
+.dash .dash-date {
+  margin: 4px 0 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+.dash .dash-ticker {
+  margin: 2px 0 0;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-3);
+}
+.dash .banner {
+  margin: 0 0 12px;
+}
+
+/* ── Section labels and the stat tiles ──────────────────────────────────── */
+
+.dash .dash-label {
+  margin: 28px 0 12px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+/* Two columns, or four from 760 px of content: never three, so a row of four never leaves
+   one tile on its own. */
+.dash .dash-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@container dash (min-width: 760px) {
+  .dash .dash-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.dash .dash-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    box-shadow var(--dur-1) var(--ease),
+    transform var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+.dash .dash-tile:hover {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--surface);
+  box-shadow: var(--dash-lift);
+  transform: translateY(-1px);
+}
+.dash .dash-tile:active {
+  background: linear-gradient(var(--fill-pressed), var(--fill-pressed)), var(--surface);
+  transform: none;
+}
+.dash .dash-tile > .spinner {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  margin: 0;
+}
+.dash .dash-tile-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding-right: 16px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.dash .dash-tile-label .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--seal);
+}
+/* Proportional figures: equal-width digits look loose at this size. */
+.dash .dash-tile-value {
+  font-size: var(--fs-large-title);
+  line-height: var(--lh-large-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: normal;
+  color: var(--ink);
+}
+.dash .tone-overdue {
+  color: var(--seal);
+}
+.dash .tone-today {
+  color: var(--amber);
+}
+.dash .tone-decision {
+  color: var(--stamp);
+}
+.dash .dash-tile-foot {
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-3);
+}
+.dash .dash-foot-late {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--seal);
+}
+.dash .dash-foot-late .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+
+.dash .dash-card {
+  border: var(--card-border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+/* ── Needs attention ────────────────────────────────────────────────────── */
+
+.dash .dash-attention {
+  margin-top: 24px;
+  overflow: hidden;
+}
+.dash .dash-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 12px 4px 20px;
+}
+.dash .dash-card-head h2 {
+  margin: 0;
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.dash .dash-count {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.dash .dash-head-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  padding: 0 8px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-body);
+  text-decoration: none;
+}
+.dash .dash-head-link:hover {
+  background: var(--fill-hover);
+}
+
+.dash .dash-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dash .dash-rows li {
+  position: relative;
+}
+/* Inset hairlines between rows, as in an Apple grouped list. */
+.dash .dash-rows li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 0;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.dash .dash-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr) 16px;
+  grid-template-areas: 'pill text chev';
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 56px;
+  padding: 10px 16px 10px 20px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.dash a.dash-row:hover {
+  background: var(--fill-hover);
+}
+.dash a.dash-row:active {
+  background: var(--fill-pressed);
+}
+.dash .dash-row:focus-visible,
+.dash .dash-more:focus-visible {
+  outline-offset: -2px;
+}
+.dash .dash-row > .icon {
+  grid-area: chev;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+}
+.dash .dash-row > .spinner {
+  position: absolute;
+  right: 40px;
+  top: calc(50% - 0.45em);
+  margin: 0;
+}
+
+.dash .dash-pill {
+  grid-area: pill;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dash .dash-pill .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.dash .pill-overdue {
+  background: var(--seal-soft);
+  color: var(--seal);
+}
+.dash .pill-due_today {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.dash .pill-needs_decision {
+  background: var(--stamp-soft);
+  color: var(--stamp);
+}
+
+.dash .dash-row-text {
+  grid-area: text;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.dash .dash-row-title {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.dash .dash-row-meta {
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+/* Neutral: a statutory clock is a fact about the item, not a sign that it is late. */
+.dash .dash-statutory {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.dash .dash-empty {
+  margin: 0;
+  padding: 4px 20px 20px;
+  color: var(--ink-2);
+}
+
+.dash .dash-more {
+  display: flex;
+  align-items: center;
+  min-height: var(--hit);
+  padding: 0 20px;
+  border-top: 1px solid var(--rule-soft);
+  font-size: var(--fs-body);
+  text-decoration: none;
+}
+.dash .dash-more:hover {
+  background: var(--fill-hover);
+}
+
+/* A narrow list: the pill above the title, the chevron beside both. */
+@container dash (max-width: 559px) {
+  .dash .dash-row {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    grid-template-areas:
+      'pill chev'
+      'text chev';
+    padding: 12px 16px;
+  }
+  .dash .dash-rows li + li::before {
+    left: 16px;
+  }
+  .dash .dash-card-head {
+    padding-left: 16px;
+  }
+  .dash .dash-empty,
+  .dash .dash-more {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* ── Chart cards ────────────────────────────────────────────────────────── */
+
+.dash .dash-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+/* Side by side from 1100 px of content, in two equal columns: at 5fr / 7fr the donut's card
+   fell under 480 px, its legend went below the ring, and it stood a third taller than the
+   bars' card. Equal halves keep the legend beside the ring and the two cards level. */
+@container dash (min-width: 1100px) {
+  .dash .dash-charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dash .chart-card {
+  container: chart / inline-size;
+  min-width: 0;
+  padding: 16px 20px 20px;
+}
+.dash .chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.dash .chart-titles {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.dash .chart-head h3 {
+  margin: 0;
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+}
+.dash .chart-sub {
+  margin: 2px 0 0;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-2);
+}
+
+/* The switch: 28 px to look at, 44 px to hit. */
+.dash .seg {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--dash-seg-track);
+}
+.dash .seg button {
+  position: relative;
+  min-width: 64px;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-subhead);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease);
+}
+.dash .seg button::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+.dash .seg button:hover {
+  background: var(--fill-hover);
+}
+.dash .seg button[aria-pressed='true'] {
+  background: var(--dash-seg-on);
+  box-shadow: var(--dash-seg-on-shadow);
+  font-weight: 600;
+}
+
+.dash .chart-figure {
+  position: relative;
+  margin-top: 16px;
+}
+
+.dash .chart-empty {
+  margin-top: 16px;
+  padding: 32px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-sunk);
+  color: var(--ink-2);
+  text-align: center;
+}
+.dash .chart-empty p {
+  margin: 0;
+}
+.dash .chart-empty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  text-decoration: none;
+}
+
+/* The tooltip: one per chart, above its mark. Words via textContent only (chart-tips.ts). */
+.dash .chart-tip {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 2px;
+  min-width: max-content;
+  padding: 8px 10px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  white-space: nowrap;
+}
+.dash .chart-tip[data-below] {
+  transform: translate(-50%, 8px);
+}
+.dash .chart-tip[hidden],
+.dash .chart-tip-detail[hidden] {
+  display: none;
+}
+.dash .chart-tip-value {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--ink);
+}
+.dash .chart-tip-label {
+  color: var(--ink-2);
+}
+.dash .chart-tip-detail {
+  white-space: pre-line;
+  color: var(--ink-2);
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+}
+
+/* The keyboard's mark: a 2 px ink outline over it (a path the script fills in). */
+.dash .chart-focus {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* ── The donut ──────────────────────────────────────────────────────────── */
+
+.dash .donut-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+@container chart (min-width: 480px) {
+  .dash .donut-wrap {
+    flex-direction: row;
+    align-items: center;
+    gap: 32px;
+  }
+}
+
+/* Its natural size, never scaled: its text renders at the sizes the plan states. */
+.dash .donut {
+  flex: none;
+  width: 220px;
+  height: 220px;
+  overflow: visible;
+  border-radius: 50%;
+}
+.dash .slice {
+  stroke: var(--surface);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  cursor: default;
+  transition: opacity var(--dur-1) var(--ease);
+}
+.dash .slice-mark[data-hover] .slice {
+  opacity: 0.85;
+}
+.dash .slice-1,
+.dash .swatch-1,
+.dash .hatch-bg-1 {
+  fill: var(--stage-1);
+}
+.dash .slice-2,
+.dash .swatch-2,
+.dash .hatch-bg-2 {
+  fill: var(--stage-2);
+}
+.dash .slice-3,
+.dash .swatch-3,
+.dash .hatch-bg-3 {
+  fill: var(--stage-3);
+}
+.dash .slice-4,
+.dash .swatch-4,
+.dash .hatch-bg-4 {
+  fill: var(--stage-4);
+}
+.dash .slice-5,
+.dash .swatch-5,
+.dash .hatch-bg-5 {
+  fill: var(--stage-5);
+}
+.dash .hatch-line {
+  stroke-width: 1.5;
+  opacity: 0.5;
+}
+.dash .hatch-line-1 {
+  stroke: var(--stage-ink-1);
+}
+.dash .hatch-line-2 {
+  stroke: var(--stage-ink-2);
+}
+.dash .hatch-line-3 {
+  stroke: var(--stage-ink-3);
+}
+.dash .hatch-line-4 {
+  stroke: var(--stage-ink-4);
+}
+.dash .hatch-line-5 {
+  stroke: var(--stage-ink-5);
+}
+
+/* In-slice counts: 15 px semibold, near-black or white by the slice (APCA Lc 62 or more). */
+.dash .slice-label {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+.dash .slice-label-1 {
+  fill: var(--stage-ink-1);
+}
+.dash .slice-label-2 {
+  fill: var(--stage-ink-2);
+}
+.dash .slice-label-3 {
+  fill: var(--stage-ink-3);
+}
+.dash .slice-label-4 {
+  fill: var(--stage-ink-4);
+}
+.dash .slice-label-5 {
+  fill: var(--stage-ink-5);
+}
+.dash .donut-total {
+  font-size: 28px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--ink);
+  pointer-events: none;
+}
+.dash .donut-unit {
+  font-size: var(--fs-subhead);
+  text-anchor: middle;
+  fill: var(--ink-3);
+  pointer-events: none;
+}
+
+/* The legend: swatch, name, count, share; the folded slice's parts indented under it. */
+.dash .legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+@container chart (min-width: 480px) {
+  .dash .legend {
+    flex: 1;
+    max-width: 400px; /* keeps each count near its name on a wide card */
+  }
+}
+.dash .legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dash .legend-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 3.25em;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink);
+}
+.dash .legend-swatch {
+  display: block;
+}
+.dash .legend-count,
+.dash .legend-share {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.dash .legend-share {
+  color: var(--ink-3);
+}
+.dash .legend-part {
+  min-height: 22px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-2);
+}
+.dash .legend-part .legend-name {
+  padding-left: 12px;
+}
+
+/* ── The bars ───────────────────────────────────────────────────────────── */
+
+.dash .bars {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: 8px;
+  padding-top: 20px; /* room for a direct label over the tallest column */
+}
+.dash .bars-y {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+}
+.dash .bars-y span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.dash .bars-plot {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.dash .bars-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.dash .grid-line {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+.dash .baseline {
+  stroke: var(--chart-axis);
+  stroke-width: 1;
+}
+.dash .bar {
+  fill: var(--chart-bar);
+  transition: opacity var(--dur-1) var(--ease);
+}
+.dash .bar-col[data-hover] .bar {
+  opacity: 0.85;
+}
+.dash .bar-hit {
+  fill: transparent;
+}
+.dash .bar-anchor {
+  fill: none;
+}
+.dash .bar-value {
+  position: absolute;
+  transform: translate(-50%, -4px);
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.dash .bars-x {
+  position: relative;
+  grid-column: 2;
+  grid-row: 2;
+  height: 32px;
+  margin-top: 6px;
+}
+.dash .bars-x span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+  color: var(--ink-3);
+  text-align: center;
+  white-space: nowrap;
+}
+/* A narrow card labels every other month; hidden, not removed, so the row keeps its rhythm. */
+@container chart (max-width: 479px) {
+  .dash .bars-x .is-alt {
+    visibility: hidden;
+  }
+}
+
+/* ── Table view ─────────────────────────────────────────────────────────── */
+
+.dash .dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.dash .dash-table th,
+.dash .dash-table td {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rule-soft);
+  text-align: start;
+  font-weight: 400;
+}
+.dash .dash-table th:first-child,
+.dash .dash-table td:first-child {
+  padding-left: 0;
+}
+.dash .dash-table th:last-child,
+.dash .dash-table td:last-child {
+  padding-right: 0;
+}
+.dash .dash-table thead th {
+  font-size: var(--fs-subhead);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.dash .dash-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.dash .dash-table tfoot th,
+.dash .dash-table tfoot td {
+  border-bottom: none;
+  font-weight: 600;
+}
+
+/* ── The error card ─────────────────────────────────────────────────────── */
+
+.dash .dash-error {
+  padding: 20px;
+}
+.dash .dash-error h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  letter-spacing: 0;
+}
+.dash .dash-error h2 .icon {
+  flex: none;
+  color: var(--ink-2);
+}
+.dash .dash-error p {
+  margin: 0;
+  color: var(--ink);
+}
+.dash .dash-error pre {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-sunk);
+  color: var(--ink-2);
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+}
+.dash .dash-error-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 8px !important;
+}
+.dash .dash-error-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  text-decoration: none;
+}
+.dash .dash-error .logout {
+  max-width: 240px;
+  margin-top: 8px;
+}
+
+/* ── Dark mode, motion, forced colours and print ────────────────────────── */
+
+@media (prefers-color-scheme: dark) {
+  .dash {
+    --dash-lift: none;
+    --dash-seg-track: rgba(118, 118, 128, 0.24);
+    --dash-seg-on: #636366;
+    --dash-seg-on-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash .dash-tile:hover {
+    transform: none;
+  }
+}
+
+/* The texture: never on screen by default; in a high-contrast theme and on paper the
+   slices are told apart by 45 and 135 degree lines (plan 2.4). */
+@media (forced-colors: active) {
+  .dash .donut,
+  .dash .legend-swatch,
+  .dash .bars-plot svg {
+    forced-color-adjust: none;
+  }
+  .dash .slice {
+    stroke: Canvas;
+  }
+  .dash .slice-1,
+  .dash .swatch-1 {
+    fill: url(#dash-hatch-1);
+  }
+  .dash .slice-2,
+  .dash .swatch-2 {
+    fill: url(#dash-hatch-2);
+  }
+  .dash .slice-3,
+  .dash .swatch-3 {
+    fill: url(#dash-hatch-3);
+  }
+  .dash .slice-4,
+  .dash .swatch-4 {
+    fill: url(#dash-hatch-4);
+  }
+  .dash .slice-5,
+  .dash .swatch-5 {
+    fill: url(#dash-hatch-5);
+  }
+  .dash .hatch-bg {
+    fill: Canvas;
+  }
+  .dash .hatch-line {
+    stroke: CanvasText;
+    opacity: 1;
+  }
+  .dash .slice-label {
+    fill: CanvasText;
+    stroke: Canvas;
+    stroke-width: 4px;
+    paint-order: stroke;
+  }
+  .dash .donut-total,
+  .dash .donut-unit {
+    fill: CanvasText;
+  }
+  .dash .bar {
+    fill: CanvasText;
+  }
+  .dash .grid-line {
+    stroke: GrayText;
+  }
+  .dash .baseline {
+    stroke: CanvasText;
+  }
+  .dash .chart-focus {
+    stroke: Highlight;
+  }
+}
+
+@media print {
+  .dash .slice-1,
+  .dash .swatch-1 {
+    fill: url(#dash-hatch-1);
+  }
+  .dash .slice-2,
+  .dash .swatch-2 {
+    fill: url(#dash-hatch-2);
+  }
+  .dash .slice-3,
+  .dash .swatch-3 {
+    fill: url(#dash-hatch-3);
+  }
+  .dash .slice-4,
+  .dash .swatch-4 {
+    fill: url(#dash-hatch-4);
+  }
+  .dash .slice-5,
+  .dash .swatch-5 {
+    fill: url(#dash-hatch-5);
+  }
+}
