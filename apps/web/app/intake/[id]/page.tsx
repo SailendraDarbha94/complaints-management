@@ -158,10 +158,10 @@ export default async function MessagePage({
               </>
             ) : who ? (
               <>
-                From {who} {address && address !== who && <span className="mono">&lt;{address}&gt;</span>}
+                From {who} {address && address !== who && <span className="mono verbatim">&lt;{address}&gt;</span>}
               </>
             ) : (
-              <>Complainant not known, via <span className="mono">{m.envelope_from}</span></>
+              <>Complainant not known, via <span className="mono verbatim">{m.envelope_from}</span></>
             )}{' '}
             &middot;{' '}
             {label(FORWARD_KIND_LABEL, m.forward_kind)} &middot; arrived{' '}
@@ -427,10 +427,10 @@ function CouncilCopyFacts({
                 <span key={r.email} className="wrap">
                   {r.name ? (
                     <>
-                      {r.name} <span className="mono">&lt;{r.email}&gt;</span>
+                      {r.name} <span className="mono verbatim">&lt;{r.email}&gt;</span>
                     </>
                   ) : (
-                    <span className="mono">{r.email}</span>
+                    <span className="mono verbatim">{r.email}</span>
                   )}
                   <br />
                 </span>

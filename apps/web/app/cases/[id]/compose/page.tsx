@@ -46,9 +46,12 @@ export default async function ComposePage({ params }: { params: Promise<{ id: st
   return (
     <main className="shell">
       <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
-        <PendingLink href="/cases">Cases</PendingLink>
+        {/* As on the case page: a closed case is listed in the Archive, not on Cases. */}
+        {!c.deleted_at && c.state === 'closed' ? (
+          <PendingLink href="/archive">Archive</PendingLink>
+        ) : (
+          <PendingLink href="/cases">Cases</PendingLink>
+        )}
         <span aria-hidden="true">/</span>
         <PendingLink href={`/cases/${c.id}`}>{c.case_number}</PendingLink>
         <span aria-hidden="true">/</span>

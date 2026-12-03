@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
 import { officerOnly } from '@/app/components/officer-only';
-import { PendingLink } from '@/app/components/pending-link';
 import { fetchCases, isUnauthorized, type CaseListRow } from '@/lib/api';
 import { archivedCases } from '@/lib/case-split';
 import { CaseTable } from '../cases/case-table';
@@ -29,13 +28,8 @@ export default async function ArchivePage() {
   const closed = archivedCases(data.cases);
 
   return (
+    // No crumbs: a section's own page, and the sidebar says where it is (plan 1.4).
     <main className="shell">
-      <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
-        <span className="here">Archive</span>
-      </nav>
-
       <header className="case-head">
         <div>
           <h1>Archive</h1>

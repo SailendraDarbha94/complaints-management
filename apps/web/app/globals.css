@@ -963,11 +963,15 @@ body:has(.nav-progress.active) {
   font-size: inherit;
 }
 
+/* A failed action: ink words on a grey ground, led by the alert icon on .ui pages
+   (screens.css). Not red: red means a party is overdue (plan 2.5, Q5). */
 .form-error {
   margin: 0;
-  font-size: 13px;
-  color: var(--seal);
-  background: var(--seal-soft);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface-sunk);
   border-radius: var(--r-md);
   padding: 8px 12px;
 }

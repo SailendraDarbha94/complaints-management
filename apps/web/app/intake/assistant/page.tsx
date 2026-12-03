@@ -322,21 +322,21 @@ function SwitchedOff({ reason }: { reason: string | null }) {
         <p className="action-why">It needs three things, and whoever runs the app restarts it after:</p>
         <ul className="assistant-switch">
           <li>
-            The council&rsquo;s own AI switch, <span className="mono">aiEnabled</span> in its
+            The council&rsquo;s own AI switch, <span className="mono verbatim">aiEnabled</span> in its
             configuration &mdash; turned on only once the Registrar has signed the disclosure
             that complainants&rsquo; emails are sent outside India
           </li>
           <li>
-            <span className="mono">MAIL_ASSISTANT=on</span>
+            <span className="mono verbatim">MAIL_ASSISTANT=on</span>
           </li>
           <li>
-            <span className="mono">ANTHROPIC_API_KEY</span>, the key from the Council&rsquo;s
+            <span className="mono verbatim">ANTHROPIC_API_KEY</span>, the key from the Council&rsquo;s
             Anthropic account
           </li>
         </ul>
         <p className="rti-hint">
           Every setting, the daily limit that protects the credits, and what it costs are
-          explained in <span className="mono">docs/mail-assistant.md</span> in the project.
+          explained in <span className="mono verbatim">docs/mail-assistant.md</span> in the project.
         </p>
       </div>
     </section>

@@ -167,7 +167,7 @@ export function TraySuggestion({
             {nc.complainantEmail && (
               <>
                 {' '}
-                <span className="mono">&lt;{nc.complainantEmail}&gt;</span>
+                <span className="mono verbatim">&lt;{nc.complainantEmail}&gt;</span>
               </>
             )}
             {dentists ? (

@@ -334,7 +334,7 @@ export function Composer({
                             }}
                           />
                           {a.title}
-                          <span className="meta mono">{a.filename}</span>
+                          <span className="meta mono verbatim">{a.filename}</span>
                         </label>
                         <a
                           className="link-like"

@@ -1,22 +1,27 @@
 /*
- * Screens beyond Today: the case file, the composer, the case list and the register.
+ * Screens beyond Follow-ups: the case file, the composer, the case lists, the register, RTI
+ * and inward mail.
  *
- * Same tokens as globals.css — the stamp indigo for structure, seal red kept strictly
- * for lateness and for the two actions that end a case.
+ * Same tokens as globals.css: white inset cards on the grouped grey page, the accent for
+ * structure and links, and red kept strictly for a party that is overdue (plan 2.5).
+ * Breakpoints are container queries on the content area (`app`, globals.css), not the
+ * window: beside the sidebar the window no longer says how wide the page is (plan 4.1 rule 11).
  */
 
 /* ── Breadcrumbs ──────────────────────────────────────────────────────── */
 
+/* Deeper pages only, starting at their section: the sidebar says the rest. */
 .crumbs {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
-  font-family: var(--f-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+  font-family: var(--f-body);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-variant-numeric: tabular-nums;
   color: var(--ink-3);
-  margin-bottom: 14px;
 }
 
 .crumbs a {
@@ -26,6 +31,7 @@
 .crumbs a:hover,
 .crumbs a:focus-visible {
   text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 .crumbs .here {
   color: var(--ink-2);
@@ -35,75 +41,129 @@
   max-width: 1400px;
 }
 
-/* ── Case header ──────────────────────────────────────────────────────── */
+/* ── Page header ──────────────────────────────────────────────────────── */
 
+/*
+ * Every list and detail page: the large title, the summary under it, and the page's own
+ * button at the right. A section's own page (Cases, the Archive, the register) has the 34 px
+ * title; a deeper page sits under its crumbs and is one size down.
+ */
 .case-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px 28px;
-  border-bottom: 2px solid var(--ink);
-  padding-bottom: 16px;
-  margin-bottom: 18px;
+  gap: 16px 32px;
+  margin-bottom: 24px;
 }
 
 .case-head h1 {
-  margin: 0 0 4px;
-  font-size: 1.5rem;
+  margin: 0;
+  font-family: var(--f-body);
+  font-size: var(--fs-large-title);
+  line-height: var(--lh-large-title);
+  font-weight: 700;
   letter-spacing: -0.02em;
-  font-family: var(--f-mono);
-  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.crumbs + .case-head h1 {
+  font-size: var(--fs-title-1);
+  line-height: var(--lh-title-1);
 }
 
 .case-summary {
-  margin: 0;
+  margin: 6px 0 0;
   color: var(--ink-2);
-  font-size: 14.5px;
-  max-width: 62ch;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  max-width: 68ch;
 }
 .case-summary a {
   color: var(--stamp);
 }
 .case-head-links {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
+/*
+ * The case page: the number with "Case history" at its right, the summary under both, then
+ * the four facts (Status, Waiting on, Days waiting, Sl. No.) in a row. The title's <div> is
+ * set aside (display: contents) so its children can sit on the header's own grid.
+ */
+.case-head:has(> .case-status) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 24px;
+}
+.case-head:has(> .case-status) > div {
+  display: contents;
+}
+.case-head:has(> .case-status) > div > * {
+  grid-column: 1 / -1;
+}
+.case-head:has(> .case-status) h1 {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+}
+.case-head:has(> .case-status) .case-head-links {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+}
+/* A narrow content area: the button goes under the summary, beside nothing. */
+@container app (max-width: 599px) {
+  .case-head:has(> .case-status) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .case-head:has(> .case-status) .case-head-links {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 12px;
+  }
+}
+
 .case-status {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 26px;
-  margin: 0;
+  gap: 12px 32px;
+  margin: 20px 0 0;
 }
 .case-status > div {
   min-width: 96px;
 }
 .case-status dt {
-  font-size: 10px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--ink-3);
   margin-bottom: 2px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-3);
 }
 .case-status dd {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.case-status dd .meta {
+  font-weight: 400;
 }
 
 /* ── Two-column case layout ───────────────────────────────────────────── */
 
 .case-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 0 26px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 24px;
 }
-@media (min-width: 940px) {
+@container app (min-width: 900px) {
   .case-grid {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 320px;
   }
 }
 
@@ -114,59 +174,96 @@
 
 /* ── Panels ───────────────────────────────────────────────────────────── */
 
+/* Inset cards: no border in light mode, a hairline in dark (--card-border), the title on the card. */
 .panel {
-  border: 1px solid var(--rule);
-  border-radius: 5px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  margin-bottom: 18px;
+  box-shadow: var(--shadow-1);
+  margin-bottom: 20px;
   overflow: hidden;
 }
 
-/* The panel that starts the clock. It is not one card among several. */
+/* The panel that starts the clock. It is not one card among several: an accent ring, and
+   an accent dot before its title. */
 .panel-consequential {
-  border-color: var(--stamp);
-  border-left-width: 3px;
+  box-shadow:
+    var(--shadow-1),
+    inset 0 0 0 1px color-mix(in srgb, var(--stamp) 55%, transparent);
+}
+.panel-consequential .panel-head h2::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--stamp);
+  vertical-align: 2px;
 }
 
 .panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 15px;
-  background: var(--surface-sunk);
-  border-bottom: 1px solid var(--rule);
+  gap: 8px 12px;
+  padding: 16px 20px 0;
 }
 
 .panel-head h2 {
   margin: 0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--ink-2);
+  font-family: var(--f-body);
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink);
 }
 .panel-head .n {
-  font-family: var(--f-mono);
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-3);
-  text-transform: none;
 }
 
 .panel-body {
-  padding: 14px 15px;
+  padding: 12px 20px 20px;
+}
+.panel > .panel-body:first-child {
+  padding-top: 20px;
+}
+.panel-head + .table-scroll {
+  margin-top: 8px;
 }
 
 .muted {
   color: var(--ink-3);
-  font-size: 13.5px;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
   margin: 0;
+}
+/* Inside a meta line (the register mark beside a phone number), the line's own size. */
+.meta .muted {
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .mono {
   font-family: var(--f-mono);
   font-variant-numeric: tabular-nums;
+}
+/*
+ * Monospace only for what is verbatim: an email address, a file name, a key's name, which
+ * carry the class `verbatim` beside `mono`. Dates, Sl. numbers, counts and case numbers take
+ * the body font, keeping .mono's tabular figures. .mono itself is untouched: it prints on the
+ * Case history, which never carries .ui (plan 1.4, 4.1 rule 3).
+ */
+.ui .mono:not(.verbatim) {
+  font-family: var(--f-body);
+}
+/* The mono face runs large beside the body font; brought down to sit in the line. */
+.ui .mono.verbatim {
+  font-size: 0.92em;
 }
 
 .wrap {
@@ -181,9 +278,9 @@ ul.plain {
   padding: 0;
 }
 ul.plain > li + li {
-  border-top: 1px dotted var(--rule-soft);
-  padding-top: 9px;
-  margin-top: 9px;
+  border-top: 1px solid var(--rule-soft);
+  padding-top: 12px;
+  margin-top: 12px;
 }
 
 .followup-row {
@@ -191,33 +288,42 @@ ul.plain > li + li {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px 14px;
-  font-size: 14px;
+  gap: 2px 16px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.followup-row > .muted {
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
 }
 
 .respondent {
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
 }
 .respondent strong {
   display: block;
+  font-weight: 600;
+}
+.respondent > .chip {
+  margin: 6px 0 2px;
 }
 
 .pairs {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 12px;
 }
 .pairs dt {
-  font-size: 10px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   color: var(--ink-3);
 }
 .pairs dd {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
 }
 .pairs dd a {
   color: var(--stamp);
@@ -225,29 +331,39 @@ ul.plain > li + li {
 
 .meta {
   display: block;
-  font-size: 11.5px;
-  color: var(--ink-3);
+  font-size: var(--fs-subhead);
+  color: var(--ink-2);
   margin-top: 2px;
-  line-height: 1.45;
+  line-height: var(--lh-subhead);
 }
+/* "Copy on file, emailed …" under a letter's date is a link, and looks it. */
+a.meta {
+  color: var(--stamp);
+}
+/* A warning is ink with the alert icon (below), never red: red means a party is overdue. */
 .meta.warn {
-  color: var(--seal);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
+/* Words in a soft tint. Neutral unless the state is a caution (amber), done (green) or the
+   accent's; never red, which is kept for a party that is overdue (plan 2.5). */
 .chip {
   display: inline-block;
-  font-family: var(--f-mono);
-  font-size: 10px;
-  letter-spacing: 0.03em;
-  padding: 1px 6px;
-  border-radius: 3px;
+  font-family: var(--f-body);
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+  font-weight: 500;
+  letter-spacing: 0;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
   margin-left: 6px;
-  vertical-align: middle;
+  vertical-align: 1px;
   white-space: nowrap;
-  background: var(--surface-sunk);
-  color: var(--ink-3);
+  background: var(--neutral-chip-bg);
+  color: var(--neutral-chip-ink);
 }
 .chip-awaiting_reply {
   background: var(--amber-soft);
@@ -257,10 +373,15 @@ ul.plain > li + li {
   background: var(--moss-soft);
   color: var(--moss);
 }
+/* On hold and ex parte are where a case stands, not lateness. Ex parte is weighty, so it is
+   outlined. */
 .chip-ex_parte,
 .chip-hold {
-  background: var(--seal-soft);
-  color: var(--seal);
+  background: var(--neutral-chip-bg);
+  color: var(--neutral-chip-ink);
+}
+.chip-ex_parte {
+  box-shadow: inset 0 0 0 1px var(--ink-2);
 }
 .chip-reconstructed,
 .chip-draft {
@@ -275,10 +396,16 @@ ul.plain > li + li {
   background: var(--moss-soft);
   color: var(--moss);
 }
-/* Mail carrying a Council address that Gmail could not confirm. Not filed by itself. */
+/* Mail carrying a Council address that Gmail could not confirm. Not filed by itself. A
+   caution, not lateness. */
 .chip-unconfirmed {
-  background: var(--seal-soft);
-  color: var(--seal);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+/* RTI's "48 hours": urgent, not late. */
+.chip-urgent {
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 
 /* ── Inner tables ─────────────────────────────────────────────────────── */
@@ -287,30 +414,42 @@ ul.plain > li + li {
   overflow-x: auto;
 }
 
+/* 44 px rows, hairlines between them, and a faint wash under the row the pointer is on. */
 .inner-table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 13.5px;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  font-variant-numeric: tabular-nums;
 }
 .inner-table th {
   text-align: left;
-  font-size: 10px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--ink-3);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  color: var(--ink-2);
   padding: 8px 12px;
   border-bottom: 1px solid var(--rule);
   white-space: nowrap;
 }
 .inner-table td {
-  padding: 9px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--rule-soft);
   vertical-align: top;
-  line-height: 1.45;
 }
 .inner-table tbody tr:last-child td {
   border-bottom: none;
+}
+.inner-table tbody tr:hover > td {
+  background: var(--fill-hover);
+}
+/* A table that is the whole card (Cases, the Archive): its outer columns line up with the
+   card's title. */
+.panel > .table-scroll .inner-table :is(th, td):first-child {
+  padding-left: 20px;
+}
+.panel > .table-scroll .inner-table :is(th, td):last-child {
+  padding-right: 20px;
 }
 .inner-table .num {
   text-align: right;
@@ -323,7 +462,9 @@ ul.plain > li + li {
 }
 
 .case-link {
-  font-family: var(--f-mono);
+  font-family: var(--f-body);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--stamp);
   text-decoration: none;
   white-space: nowrap;
@@ -331,6 +472,7 @@ ul.plain > li + li {
 .case-link:hover,
 .case-link:focus-visible {
   text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .grievance {
@@ -339,11 +481,12 @@ ul.plain > li + li {
 
 .link-like {
   color: var(--stamp);
-  font-size: 13px;
+  font-size: var(--fs-callout);
 }
 
 /* ── Timeline ─────────────────────────────────────────────────────────── */
 
+/* Two columns, the day and what happened, with hairlines between entries. */
 .timeline {
   list-style: none;
   margin: 0;
@@ -351,22 +494,29 @@ ul.plain > li + li {
 }
 .timeline li {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 2px 14px;
-  padding: 7px 0;
-  font-size: 13.5px;
-  border-bottom: 1px dotted var(--rule-soft);
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 10px 0;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  border-bottom: 1px solid var(--rule-soft);
+}
+.timeline li:first-child {
+  padding-top: 0;
 }
 .timeline li:last-child {
   border-bottom: none;
+  padding-bottom: 0;
 }
-@media (max-width: 620px) {
+@container app (max-width: 620px) {
   .timeline li {
     grid-template-columns: 1fr;
   }
 }
 .timeline .when {
-  font-size: 11px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-callout);
+  font-variant-numeric: tabular-nums;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -383,9 +533,9 @@ ul.plain > li + li {
 .timeline li.gap {
   display: block;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   color: var(--ink-3);
-  font-style: italic;
 }
 /* † or ‡ beside a date that was not recorded as it happened. */
 .timeline .date-mark {
@@ -394,7 +544,7 @@ ul.plain > li + li {
   font-weight: 600;
 }
 .timeline-notes {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 /* ── Actions and forms ────────────────────────────────────────────────── */
@@ -405,35 +555,44 @@ ul.plain > li + li {
   gap: 8px;
 }
 
+/* Bordered buttons, 44 px tall: the case's events, and every form's buttons. */
 .action,
 .compose-pick button,
 .compose-sent button,
 .upload button,
 .action-buttons button[type='submit'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
   font-family: var(--f-body);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 7px 12px;
+  font-size: var(--fs-body);
+  line-height: 20px;
+  font-weight: 500;
+  padding: 0 16px;
   border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: var(--paper);
+  border-radius: var(--r-md);
+  background: var(--field);
   color: var(--ink);
+  text-decoration: none;
   cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
 }
-.action:hover,
-.action:focus-visible {
-  border-color: var(--stamp);
-  color: var(--stamp);
+.action:hover:not(:disabled),
+.compose-pick button:hover:not(:disabled),
+.compose-sent button:hover:not(:disabled),
+.upload button:hover:not(:disabled) {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--field);
+}
+.action:active:not(:disabled) {
+  background: linear-gradient(var(--fill-pressed), var(--fill-pressed)), var(--field);
 }
 
-/* Closing and reopening a case are not routine, so they do not look routine. */
+/* Closing and reopening a case are not routine, so they do not look routine: a darker
+   border and heavier words. Ink, not red: red means a party is overdue (plan 2.5, Q5). */
 .action-grave {
-  border-color: var(--seal);
-  color: var(--seal);
-}
-.action-grave:hover,
-.action-grave:focus-visible {
-  background: var(--seal-soft);
+  border-color: var(--ink-2);
+  font-weight: 600;
 }
 
 /* While another action on the case is being recorded, the rest are shut, and look it. */
@@ -441,18 +600,23 @@ ul.plain > li + li {
 .action:disabled:hover {
   opacity: 0.45;
   cursor: not-allowed;
-  border-color: var(--rule);
-  background: var(--paper);
-  color: var(--ink);
 }
 
+/* The button that saves: filled accent. */
 .compose-pick button[type='submit'],
 .compose-sent button[type='submit'],
 .upload button[type='submit'],
 .action-buttons button[type='submit'] {
-  background: var(--stamp);
-  border-color: var(--stamp);
-  color: #fff;
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.compose-pick button[type='submit']:hover:not(:disabled),
+.compose-sent button[type='submit']:hover:not(:disabled),
+.upload button[type='submit']:hover:not(:disabled),
+.action-buttons button[type='submit']:hover:not(:disabled) {
+  background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), var(--accent-fill);
 }
 /* A Cancel or a "use this one" link is shut while a save is in flight; it should look it. */
 button[type='submit']:disabled,
@@ -465,9 +629,9 @@ button[type='submit']:disabled,
 .compose-sent {
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  margin-top: 14px;
-  padding-top: 14px;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--rule-soft);
   max-width: 44rem;
 }
@@ -476,7 +640,7 @@ button[type='submit']:disabled,
 .upload-details {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
   max-width: 44rem;
 }
 .upload-details {
@@ -489,33 +653,36 @@ button[type='submit']:disabled,
 .upload-details label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   font-weight: 600;
   color: var(--ink-2);
 }
 
+/* Fields: white, 44 px, with a border that holds 3:1 against the card (plan 4.1 rule 10). */
 .action-form select,
 .action-form textarea,
-.action-form input,
+.action-form input:not([type='checkbox']):not([type='radio']),
 .compose-pick select,
 .compose-sent select,
 .compose-sent input,
 .upload-details input[type='text'],
 .upload-details input:not([type]),
 .upload-details select {
+  min-height: var(--hit);
   font-family: var(--f-body);
-  font-size: 14px;
+  font-size: var(--fs-body);
+  line-height: 22px;
   font-weight: 400;
-  padding: 7px 9px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: var(--paper);
+  padding: 10px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-field);
+  background: var(--field);
   color: var(--ink);
 }
 .action-form textarea {
   resize: vertical;
-  line-height: 1.5;
 }
 /* A select is as wide as its longest option ("KSDC/COMP/2026-27/0042 - quotes ..."), which
    pushed it out past the edge of the narrow side panels. */
@@ -524,66 +691,132 @@ button[type='submit']:disabled,
 }
 
 label.checkbox {
+  display: flex;
   flex-direction: row;
-  align-items: baseline;
-  gap: 7px;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
   font-weight: 400;
-  font-size: 13.5px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   color: var(--ink);
+}
+label.checkbox input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
 }
 
 .action-why {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-callout);
   color: var(--ink-2);
-  line-height: 1.55;
+  line-height: var(--lh-callout);
   max-width: 64ch;
 }
 
 .action-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 8px 16px;
 }
 
+/* A bordered button that goes somewhere: "Case history", "Draft a letter", "Restore". */
 .button-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
   font-family: var(--f-body);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 11px;
+  font-size: var(--fs-body);
+  line-height: 20px;
+  font-weight: 500;
+  padding: 0 16px;
   border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: var(--paper);
+  border-radius: var(--r-md);
+  background: var(--field);
   color: var(--stamp);
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.button-link:hover:not(:disabled) {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--field);
+}
+/* In a card's header it is compact: 32 px to look at, and a clear ::after makes it 44 px to
+   press (plan 4.1 rule 9). */
+.panel-head .button-link {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: var(--fs-subhead);
+}
+.panel-head .button-link::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
 }
 .button-strong {
-  background: var(--stamp);
-  border-color: var(--stamp);
-  color: #fff;
-  font-size: 13px;
-  padding: 8px 14px;
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.button-strong:hover:not(:disabled) {
+  background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), var(--accent-fill);
 }
 
 .form-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-subhead);
   color: var(--ink-3);
-  line-height: 1.55;
+  line-height: var(--lh-subhead);
   max-width: 64ch;
 }
 .form-note.warn {
-  color: var(--seal);
-  font-weight: 500;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/*
+ * A failed action, a warning to act on: ink words led by the alert icon, not red (plan 2.5,
+ * Q5). Under .ui only, where the icon's mask is safe to draw.
+ */
+.ui .form-error::before,
+.ui .rti-error::before,
+.ui .form-note.warn::before,
+.ui .meta.warn::before {
+  content: '';
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 6px;
+  vertical-align: -0.22em;
+  background: var(--ink-2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+@media (forced-colors: active) {
+  .ui .form-error::before,
+  .ui .rti-error::before,
+  .ui .form-note.warn::before,
+  .ui .meta.warn::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 /* ── Composer ─────────────────────────────────────────────────────────── */
 
+/* The subject and the body as small cards inside the step's card, each with its Copy. */
 .copy-block {
-  border: 1px solid var(--rule);
-  border-radius: 4px;
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--r-field);
   margin: 12px 0;
   overflow: hidden;
 }
@@ -591,27 +824,28 @@ label.checkbox {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 11px;
+  gap: 12px;
+  padding: 2px 14px;
   background: var(--surface-sunk);
   border-bottom: 1px solid var(--rule-soft);
 }
 .copy-label {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--ink-3);
   margin: 0;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  color: var(--ink-2);
 }
+/* The letter's words in the body font, so Kannada reads; the line breaks are the letter's. */
 .copy-text {
   margin: 0;
   padding: 12px 14px;
-  font-family: var(--f-mono);
-  font-size: 12.5px;
-  line-height: 1.65;
+  font-family: var(--f-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: var(--paper);
+  background: var(--surface);
   color: var(--ink);
   max-height: 460px;
   overflow-y: auto;
@@ -622,9 +856,12 @@ label.checkbox {
 }
 
 .attachments {
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--rule-soft);
+}
+.attachments .copy-label {
+  margin-bottom: 8px;
 }
 .attachments li {
   display: flex;
@@ -633,10 +870,26 @@ label.checkbox {
   justify-content: space-between;
   gap: 8px;
 }
+/* The file's name under its title, in line with it rather than with the box. */
+.attachments label.checkbox {
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 0;
+}
+.attachments label.checkbox {
+  min-width: 0;
+}
+.attachments label.checkbox .meta {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0 0 0 28px;
+  overflow-wrap: anywhere;
+}
 
 .done-message {
-  margin: 0 0 14px;
-  font-size: 15px;
+  margin: 0 0 16px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .done-message strong {
@@ -644,13 +897,28 @@ label.checkbox {
 }
 
 .upload {
-  margin-bottom: 14px;
-  padding-bottom: 14px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--rule-soft);
 }
 .upload input[type='file'] {
-  font-size: 13px;
+  max-width: 100%;
+  font-size: var(--fs-callout);
   color: var(--ink-2);
+}
+/* The picker's own button, as a bordered button of the page's. */
+.upload input[type='file']::file-selector-button {
+  min-height: var(--hit);
+  margin-right: 12px;
+  padding: 0 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--field);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  cursor: pointer;
 }
 
 /* ── Register ─────────────────────────────────────────────────────────── */
@@ -711,15 +979,15 @@ label.checkbox {
 }
 
 /*
- * Naming a dentist, opened in the body of the Respondents panel in the 300px side column.
+ * Naming a dentist, opened in the body of the Respondents panel in the 320px side column.
  * It sits above the list, as the upload form does on Documents, so it is ruled off below
  * rather than above; the rule spans the panel, so no max-width. Every field takes the full
  * width, not the browser's default size, and the buttons wrap before they would be clipped.
  */
 .respondent-form {
   max-width: none;
-  margin: 0 0 14px;
-  padding: 0 0 14px;
+  margin: 0 0 16px;
+  padding: 0 0 16px;
   border-top: 0;
   border-bottom: 1px solid var(--rule-soft);
 }
@@ -732,17 +1000,23 @@ label.checkbox {
 .respondent-form .action-buttons {
   flex-wrap: wrap;
 }
+/* These two forms put each label above its box, not around it. */
+.respondent-form > div > label,
+.contact-form > div > label {
+  margin-bottom: 6px;
+}
 
 /* "Edit contact details": opens under the respondent it belongs to, in the narrow side
    column, so every box takes the full width and the buttons wrap rather than clip. */
 .contact-edit {
-  display: block;
-  margin-top: 2px;
+  display: flex;
+  width: fit-content;
+  margin-top: 4px;
 }
 .contact-form {
   max-width: none;
   margin: 8px 0 4px;
-  padding: 10px 0 0;
+  padding: 12px 0 0;
   border-top: 1px solid var(--rule-soft);
 }
 .contact-form input,
@@ -975,12 +1249,12 @@ label.checkbox {
 /* The applicant's own words. Set apart so nobody mistakes them for the office's summary. */
 .rti-asked {
   white-space: pre-wrap;
-  font-family: var(--f-mono);
-  font-size: 0.88rem;
-  line-height: 1.65;
+  overflow-wrap: anywhere;
+  font-family: var(--f-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   background: var(--surface-sunk);
-  border-left: 3px solid var(--rule);
-  border-radius: 4px;
+  border-radius: var(--r-field);
   padding: 14px 16px;
 }
 
@@ -1078,18 +1352,25 @@ label.checkbox {
 .letters-table .letter-date .meta {
   white-space: normal;
 }
+/* Looks a line of text; a clear ::after makes it easier to press (plan 4.1 rule 9). */
 .letter-toggle {
+  position: relative;
   display: block;
   margin-top: 2px;
   padding: 0;
   border: none;
   background: none;
   font: inherit;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--ink-3);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-2);
   text-align: left;
   cursor: pointer;
+}
+.letter-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
 }
 .letter-toggle:hover,
 .letter-toggle:focus-visible {
@@ -1117,17 +1398,20 @@ label.checkbox {
   contain: inline-size;
 }
 /*
- * On a phone the table is wider than its panel and scrolls sideways, and the opened letter
- * spans the whole table - so each line ran past the visible edge. Held to the visible width
- * and pinned to the left, it reads without scrolling. 96px is twice (shell 20 + panel
- * border 1 + panel-body 15 + cell 12); below 940px the case grid is one column, so the
- * panel is the shell's width.
+ * On a narrow content area the table is wider than its card and scrolls sideways, and the
+ * opened letter spans the whole table - so each line ran past the visible edge. Held to the
+ * width of the table's own scroll box (a size container, so 100cqi is what is visible) less
+ * the cell's padding either side, and pinned to the left, it reads without scrolling. Under
+ * 900px of content the case grid is one column (plan 4.1 rules 7 and 11).
  */
-@media (max-width: 939px) {
+.table-scroll:has(> .letters-table) {
+  container-type: inline-size;
+}
+@container app (max-width: 899px) {
   .letters-table .letter-text-row .rti-letter {
     position: sticky;
     left: 0;
-    max-width: calc(100vw - 96px);
+    max-width: calc(100cqi - 24px);
   }
 }
 /*
@@ -1138,20 +1422,24 @@ label.checkbox {
 .papers-table th:nth-child(1) {
   min-width: 16em;
 }
+/* "471 KB" on one line. */
+.papers-table td:nth-child(3) {
+  white-space: nowrap;
+}
 /* The closed text row is last in the table: the visible row above it is then the last rule. */
 .letters-table tbody tr:nth-last-child(2):has(+ tr[hidden]) td {
   border-bottom: none;
 }
 
+/* A letter's words in the body font, so Kannada reads; the line breaks are the letter's. */
 .rti-letter {
   white-space: pre-wrap;
-  font-family: var(--f-mono);
-  font-size: 0.82rem;
-  line-height: 1.7;
+  font-family: var(--f-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   background: var(--surface-sunk);
-  border: 1px solid var(--rule-soft);
-  border-radius: 4px;
-  padding: 16px;
+  border-radius: var(--r-field);
+  padding: 14px 16px;
   max-height: 480px;
   overflow: auto;
 }
@@ -1211,15 +1499,17 @@ label.checkbox {
 .rti-form input[type='date'],
 .rti-form input[type='number'],
 .rti-form input[type='email'],
+.rti-form input[type='tel'],
+.rti-form input:not([type]),
 .rti-form select,
 .rti-form textarea {
   width: 100%;
   font: inherit;
   font-size: 0.92rem;
   color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 4px;
+  background: var(--field);
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-field);
   padding: 8px 10px;
 }
 
@@ -1246,36 +1536,48 @@ label.checkbox {
   margin-top: 3px;
 }
 
+/* The hint under a field, and the small print over the complaint. */
 .rti-hint {
-  font-size: 0.82rem;
+  font-size: var(--fs-subhead);
   color: var(--ink-3);
-  line-height: 1.55;
+  line-height: var(--lh-subhead);
+}
+.panel-body > .rti-hint:first-child {
+  margin-top: 0;
 }
 
+/* A failed save: ink words with the alert icon (above) on a grey ground, not red (plan 2.5). */
 .rti-error {
-  border: 1px solid var(--seal);
-  background: var(--seal-soft);
-  color: var(--seal);
-  border-radius: 6px;
-  padding: 12px 14px;
-  font-size: 0.9rem;
-  line-height: 1.6;
+  background: var(--surface-sunk);
+  color: var(--ink);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  font-weight: 600;
   white-space: pre-wrap;
+}
+.action-form > .rti-error {
+  margin: 0;
 }
 
 /* ── Cancelled as opened in error ─────────────────────────────────────── */
 
 /*
- * Grey, not red. Seal red is kept for lateness and for the actions that end a case, and a
- * cancelled case is neither late nor decided - it should never have been one. Grey says
- * "void" without saying "alarm"; the heavier left rule stops it reading as a footnote.
+ * Grey, not red: a cancelled case is neither late nor decided - it should never have been
+ * one. A neutral banner is a white card on the grey page, with the "i" icon (globals.css);
+ * the case page's On hold and From the book banners use it too, since nothing there is late
+ * (plan 1.4).
  */
 .banner-void {
   flex-wrap: wrap;
-  background: var(--surface-sunk);
-  border-color: var(--ink-3);
-  border-left-width: 3px;
+  background: var(--surface);
+  border-color: var(--rule);
   color: var(--ink-2);
+}
+.ui .banner-void {
+  border: var(--card-border);
+  box-shadow: var(--shadow-1);
 }
 .banner-void .tag {
   color: var(--ink);
@@ -1311,14 +1613,12 @@ label.checkbox {
   color: var(--ink-3);
 }
 
-/* The panel at the foot of a live case: findable when wanted, never competing for the eye. */
+/* The panel at the foot of a live case: findable when wanted, never competing for the eye.
+   No card of its own: a hairline outline on the grey page. */
 .panel-quiet {
   background: transparent;
-  border-style: dashed;
-}
-.panel-quiet .panel-head {
-  background: transparent;
-  border-bottom-style: dashed;
+  box-shadow: none;
+  border: 1px solid var(--rule);
 }
 .cancel-invite {
   display: flex;
@@ -1336,10 +1636,15 @@ label.checkbox {
   padding-top: 0;
   border-top: 0;
 }
-/* Only the button that actually cancels takes the grave colour Close and Reopen use. */
+/* Only the button that actually cancels takes the grave look Close and Reopen have: ink
+   words and a darker border, not the accent fill and not red (plan 2.5, Q5). */
 .cancel-form .action-buttons button[type='submit'] {
-  background: var(--seal);
-  border-color: var(--seal);
+  background: var(--field);
+  border-color: var(--ink-2);
+  color: var(--ink);
+}
+.cancel-form .action-buttons button[type='submit']:hover:not(:disabled) {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--field);
 }
 
 .register-table tr.cancelled td,
@@ -1522,9 +1827,9 @@ label.checkbox {
   font-family: var(--f-body);
   font-size: 13px;
   padding: 6px 8px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: var(--paper);
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-field);
+  background: var(--field);
   color: var(--ink);
 }
 .assistant-off .action-why + .action-why {

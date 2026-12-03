@@ -95,8 +95,6 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
     // about 575px beside the side column, and its dates broke over three lines.
     <main className="shell shell-wide">
       <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
         {/* A closed case is listed in the Archive, not on Cases, so its crumbs lead there.
             A cancelled one is on neither list and keeps Cases, as before. */}
         {!cancelled && c.state === 'closed' ? (
@@ -176,8 +174,10 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
         </div>
       )}
 
+      {/* On hold and From the book are neutral: nothing on them is late, and amber is kept
+          for a caution (plan 1.4, 2.5). */}
       {c.on_hold && (
-        <div className="banner banner-demo">
+        <div className="banner banner-void">
           <span className="tag">On hold</span>
           <span>{c.hold_reason} — deadlines are suspended and this case is off the queue.</span>
         </div>
@@ -193,7 +193,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       )}
 
       {c.is_backfilled && (
-        <div className="banner banner-demo">
+        <div className="banner banner-void">
           <span className="tag">From the book</span>
           <span>
             Entered from the physical register
@@ -583,7 +583,7 @@ function Complaint({ mail }: { mail: CaseMail }) {
         {mail.original_subject ?? mail.subject}
         <br />
         From {who}
-        {address !== who && <span className="mono"> &lt;{address}&gt;</span>}
+        {address !== who && <span className="mono verbatim"> &lt;{address}&gt;</span>}
         {mail.original_date_text && ` \u00b7 sent ${mail.original_date_text}`}
         {' \u00b7 '}
         {label(FORWARD_KIND_LABEL, mail.forward_kind)}

@@ -130,7 +130,7 @@ export function TrayActions({
       >
         <span>
           Open a new case for <strong>{complainant.name}</strong>{' '}
-          <span className="mono">&lt;{complainant.email}&gt;</span>? It will take the next case
+          <span className="mono verbatim">&lt;{complainant.email}&gt;</span>? It will take the next case
           number. <PendingLink href={`/intake/${messageId}` as Route}>Not them?</PendingLink>
         </span>
         {error && <span className="rti-error">{error}</span>}

@@ -31,13 +31,8 @@ export default async function CasesPage() {
   const closed = archivedCases(data.cases);
 
   return (
+    // No crumbs: a section's own page, and the sidebar says where it is (plan 1.4).
     <main className="shell">
-      <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
-        <span className="here">Cases</span>
-      </nav>
-
       <header className="case-head">
         <div>
           <h1>Cases</h1>
