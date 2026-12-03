@@ -41,6 +41,7 @@ Nothing the officer uses today goes away. The Today page stays, called **Follow-
   - A closed case's page (`/cases/<id>`) highlights **Cases**, because the address cannot tell open from closed. This is accepted. The page's own crumbs do know, and lead back to the Archive (1.4).
 - **Footer** (after a hairline, pinned to the bottom):
   - A 32 px circle with the officer's initials (accent text on accent tint), then the officer's name at 15 px semibold, cut off with "…" if too long. If the name is empty, the email is shown (the notice page already does this: `name || email`).
+    - As built (step 5): `initials(name)` in `lib/nav.ts` takes the first and last words, skipping titles such as "Dr." ("Dr. Asha Rao" gives AR), one letter for a single word or an email address, and "?" when there is no letter at all. The name also carries a `title`, so the full name shows on hover when it is cut off.
   - Under it, a full-width, 44 px **Log out** button: bordered secondary style (hairline `--rule` border; its words identify it, so it does not need the 3:1 `--field-border`), with a "door and arrow" icon.
     - While the request is going: "Logging out…" with the existing spinner.
     - If it fails: "Log-out did not go through." in an alert line under the button.
@@ -53,6 +54,7 @@ Nothing the officer uses today goes away. The Today page stays, called **Follow-
 - The menu button opens a sheet from the left. It is a native `<dialog>` opened with `showModal()`, 300 px wide (at most 86 vw), with the same content as the wide sidebar.
   - It traps focus and closes on Escape, on a tap outside, on the close button ("Close menu", xmark icon, top right), and on any navigation (the address changes).
   - It slides in over 240 ms, or instantly when reduced motion is preferred.
+  - As built (step 5): the sheet's content is rendered only while it is open, so the page never holds two copies of the navigation or two Log out buttons (the server markup has exactly one `<nav aria-label="Main">`). The menu button carries `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls="app-drawer"`. Besides the closes listed above, the sheet also closes when the window grows to 1024 px or more (a `matchMedia` listener), and when a link to the page already on screen is followed (no navigation would close it). The page beside the sheet is dimmed by a spread `box-shadow` on the sheet, with a clear `::backdrop`, not by a tinted `::backdrop`: the sheet blurs what is behind it, so a dimmed `::backdrop` turned the light sheet grey (about `#e8e8ea`) and took the 12 px council line in `--ink-3` below 4.5:1. The clear `::backdrop` still catches the tap outside, which targets the dialog itself; a tap anywhere inside the sheet lands on `.app-drawer-body`, which fills it.
 
 **Where there is no sidebar:**
 
@@ -638,6 +640,12 @@ Chosen:
   - The `<dialog class="app-drawer" aria-label="Menu">` holding the same `<SidebarContent/>`, closed by an effect on `pathname` and by its close button.
   - Links use `PendingLink`, so each item shows the existing pending spinner.
 - **`app/loading.tsx`** is unchanged. It renders inside `.app-main`, so the sidebar stays while a page loads.
+- As built (step 5):
+  - `frame-identity.ts` is as above, with a named `FrameIdentity` type. `layout.tsx` is now `async`; `<NavigationProgress/>` stays outside `AppFrame`, so the fixed progress bar is never inside the `app` size container.
+  - `AppFrame` gives `.app-main` `id="content"` and `tabIndex={-1}` only when framed. Its focus ring is drawn inset (`outline-offset: -2px`), so it shows when the skip link moves focus there; nothing sets `outline: none`.
+  - `sidebar.tsx` exports `Sidebar` and `SidebarContent`, which renders the brand, the navigation and the footer.
+  - The frame CSS is a new "App frame" section at the end of `globals.css`. Every rule is under `.app-framed`, except `.logout-button` and `.logout-error`. Those two are single-class rules, because the Dashboard's error card (step 6) shows `LogOutButton` when there is no frame. Neither class appears on a history page.
+  - Signing in and logging out both call `router.refresh()`, which re-renders the root layout. The sidebar therefore appears straight after sign-in and goes straight after log-out, without a full reload.
 
 Pages render their own `<main className="shell …">` inside `.app-main`, as now. The `.shell` max-width rules keep working within the content area.
 
@@ -866,7 +874,7 @@ Export from `packages/core/src/index.ts`: `dashboard`, `type Dashboard`, `type D
 - **No sidebar:** `isBarePath` matches both history routes, and `/signin`, so the frame renders only two inert `div`s.
 - **No CSS reaches paper.** The only rules that reach paper from globals.css and screens.css are `* {box-sizing}`, `html, body {margin, padding}`, the `body` rule, `.shell` and `.shell-wide`, `.mono`, and, on refusal pages only, `.banner`, `.banner-bad` and `.tag`. Section 4.1 freezes exactly those. No element-level selector is added outside `.ui`.
 - **No new print rules** apply to the history pages. There are exactly two new `@media print` blocks:
-  1. In globals.css: `.app-framed .app-sidebar, .app-framed .app-topbar, .app-framed .skip-link { display: none } .app-framed .app-main { margin-left: 0 }`. `.app-framed` never exists on a history page.
+  1. In globals.css: `.app-framed .app-sidebar, .app-framed .app-topbar, .app-framed .skip-link { display: none } .app-framed .app-main { margin-left: 0 }`. `.app-framed` never exists on a history page. As built (step 5), the list also hides `.app-framed .app-drawer`, in case the sheet is open when someone prints.
   2. In dashboard.css: the slice hatch (2.4), every selector under `.dash`. `.dash` never exists on a history page, even when dashboard.css is still loaded after a client-side navigation.
 - **Fonts:** the Public Sans and Plex link stays in the root layout.
 - **Proof:** the PDF comparison (5.4) at build steps 3, 7, 8 and 9.
@@ -1075,6 +1083,14 @@ Each step is for one builder, ends green on its own, and is committed separately
    - Add `app-frame.test.ts`.
    - Leave the sign-in redirect at `/today` for now (it moves to `/` in step 6, once the Dashboard exists).
    - *Done when* the tests pass, the preview shows the sidebar on a framed page and none on a history-path render, the 375 px preview opens and closes the sheet, and the PDF comparison (wrapped as in 5.4 step 3) is identical.
+   - As built:
+     - `lib/app-frame.test.ts` also tests `frameIdentity`: the officer's name; the email when the name is empty; `null` for a committee member, an auditor, a 401 and an API failure; and a real `redirect()` thrown underneath passing through. `nav.test.ts` gains the `initials` cases.
+     - The previews come from the real `AppFrame` around the real Cases page, with mocked data. They were taken at 1440, 768 and 375 px, in light and dark, with a long name (cut off with "…"), the email fallback, and the skip link focused.
+     - The open sheet cannot be reached by a static render, because it opens on a click. Its open content (the close button and `SidebarContent`, as `Sidebar` renders it) went into the dialog, and the preview page called `showModal()` itself. A probe page then hit-tested it: the modal is open and focus is on "Close menu"; a point beside the sheet hits the dialog, so it closes; a point in the sheet's empty area hits `.app-drawer-body`, so it stays open; the page behind is unreachable.
+     - Headless Chrome's virtual time does not advance CSS animations, so the probe ran with the slide-in turned off. With the slide-in left on, the sheet is still off screen at the start of its animation when the probe runs.
+     - A history path (`/cases/x/history` and `/cases/x/history/copies/y`) rendered with an identity gave exactly the bare two divs. The issued-copy fixture inside them looks as before.
+     - The PDF comparison was ALL IDENTICAL in light and with dark forced on.
+     - `next build` was not run: 5.2 does not ask for it, and it would rewrite the `.next` folder the officer's running dev server is using. `pnpm --filter @ksdc/web typecheck` covers the types.
 6. **Dashboard page and redirect.**
    - `app/page.tsx` becomes the Dashboard (1.2). Add the dashboard components, `dashboard.css` (every selector under `.dash`), `dashboard-chart.ts`, `chart-tips.ts` and `ticker-words.ts` with their tests.
    - Remove `'page.tsx'` from NOT_CHECKED.

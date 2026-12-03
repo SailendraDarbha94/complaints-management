@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { API_URL } from '@/lib/api';
+import { frameIdentity } from '@/lib/frame-identity';
+import { AppFrame } from './components/app-frame';
 import { NavigationProgress } from './components/navigation-progress';
 import './globals.css';
 import './screens.css';
@@ -9,7 +12,10 @@ export const metadata: Metadata = {
   description: 'Karnataka State Dental Council complaints register and follow-up queue',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Only whether to draw the sidebar, and whose name it shows. Never a gate: each page still
+  // calls officerOnly() before it fetches anything (lib/frame-identity.ts says why).
+  const identity = await frameIdentity();
   return (
     <html lang="en">
       <head>
@@ -25,7 +31,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <NavigationProgress />
         </Suspense>
-        {children}
+        {/* The progress bar stays outside the frame on purpose: it is position: fixed, and
+            the framed content wrapper is a size container, which would re-anchor it. */}
+        <AppFrame identity={identity} apiUrl={process.env.NEXT_PUBLIC_API_URL ?? API_URL}>
+          {children}
+        </AppFrame>
       </body>
     </html>
   );

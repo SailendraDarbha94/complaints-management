@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAV_ITEMS, activeHref, isBarePath, sectionTitle } from './nav';
+import { NAV_ITEMS, activeHref, initials, isBarePath, sectionTitle } from './nav';
 
 /**
  * The sidebar: its seven items in the officer's order, which one is lit for an address, and
@@ -90,5 +90,20 @@ describe('sectionTitle', () => {
 
   it('falls back to the register’s name where no item is current', () => {
     expect(sectionTitle('/nowhere')).toBe('Complaints Register');
+  });
+});
+
+describe('initials (the circle beside the name at the sidebar’s foot)', () => {
+  it.each([
+    ['Dr. Asha Rao', 'AR'],
+    ['Asha Rao', 'AR'],
+    ['Dr. A. K. Rao', 'AR'],
+    ['asha', 'A'],
+    ['Dr.', 'D'],
+    ['officer@ksdc.in', 'O'],
+    ['a.rao@ksdc.in', 'A'],
+    ['  ', '?'],
+  ])('gives %s as %s', (name, letters) => {
+    expect(initials(name)).toBe(letters);
   });
 });

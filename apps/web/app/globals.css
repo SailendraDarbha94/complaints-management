@@ -773,3 +773,346 @@ body:has(.nav-progress.active) {
 .whoami [role='alert'] {
   color: var(--seal);
 }
+
+/* ── App frame ────────────────────────────────────────────────────────────
+ *
+ * The sidebar, the narrow top bar and the menu sheet (app/components/app-frame.tsx and
+ * sidebar.tsx; plan 1.1 and 3.1). Every rule here is under .app-framed, which exists only on
+ * a signed-in page that is not sign-in or a printed page. Bare, .app and .app-main have no
+ * rule at all, and must never get transform, filter, backdrop-filter, contain,
+ * container-type or will-change: those re-anchor position: fixed, and the printed history's
+ * running footer depends on it.
+ *
+ * Narrow first (below 1024 px): a translucent top bar with a menu button. From 1024 px: a
+ * fixed 248 px column, solid, because nothing scrolls behind it.
+ */
+
+/* Framed only: the page breakpoints follow the content's width, not the window's (plan 4.1
+   rule 11). container-type makes .app-main the containing block for fixed descendants; the
+   only fixed thing on a page, the progress bar, is rendered outside the frame. */
+.app-framed .app-main {
+  container: app / inline-size;
+  min-width: 0;
+}
+.app-framed .app-main:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Skip to content: off screen until the keyboard reaches it, then a pill at the top left. */
+.app-framed .skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1100;
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--stamp);
+  font-weight: 600;
+  box-shadow: var(--shadow-2);
+  text-decoration: none;
+}
+.app-framed .skip-link:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* The wide column. */
+.app-framed .app-sidebar {
+  display: none;
+}
+
+/* What the column and the sheet share. */
+.app-framed .app-brand {
+  padding: 20px 16px 16px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.app-framed .app-brand p {
+  margin: 0;
+}
+.app-framed .app-brand-name {
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  color: var(--ink);
+}
+.app-framed .app-brand-council {
+  margin-top: 2px;
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+  color: var(--ink-3);
+}
+
+.app-framed .app-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  display: grid;
+  gap: 2px;
+}
+.app-framed .app-nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--hit);
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.app-framed .app-nav a .icon {
+  flex: none;
+  color: var(--ink-2);
+}
+.app-framed .app-nav-label {
+  flex: 1;
+  min-width: 0;
+}
+.app-framed .app-nav a .spinner {
+  margin: 0;
+}
+.app-framed .app-nav a:hover {
+  background: var(--fill-hover);
+}
+.app-framed .app-nav a:active {
+  background: var(--fill-pressed);
+}
+.app-framed .app-nav a[aria-current='page'] {
+  background: var(--nav-active-bg);
+  color: var(--stamp);
+  font-weight: 600;
+}
+.app-framed .app-nav a[aria-current='page'] .icon {
+  color: var(--stamp);
+}
+
+.app-framed .app-account {
+  margin-top: auto;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--rule-soft);
+  display: grid;
+  gap: 12px;
+}
+.app-framed .app-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.app-framed .app-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--stamp-soft);
+  color: var(--stamp);
+  font-size: var(--fs-subhead);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.app-framed .app-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Log out: the sidebar's foot, and the error card's when a page could not read the session
+   (it is then outside the frame, so these two are not under .app-framed). */
+.logout-button {
+  width: 100%;
+  min-height: var(--hit);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.logout-button:hover {
+  background: var(--surface-sunk);
+}
+.logout-button .spinner {
+  margin: 0;
+}
+.logout-error {
+  margin: 8px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-sunk);
+  color: var(--ink);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+}
+.logout-error .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+
+/* The narrow top bar: translucent, because the page scrolls under it. */
+.app-framed .app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--topbar-h);
+  display: grid;
+  grid-template-columns: var(--hit) 1fr var(--hit);
+  align-items: center;
+  padding: 0 8px;
+  background: var(--sidebar-bg);
+  -webkit-backdrop-filter: var(--sidebar-blur);
+  backdrop-filter: var(--sidebar-blur);
+  border-bottom: 1px solid var(--rule-soft);
+}
+.app-framed .app-topbar-title {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  color: var(--ink);
+}
+.app-framed .app-menu-button,
+.app-framed .app-drawer-close {
+  width: var(--hit);
+  height: var(--hit);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--stamp);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.app-framed .app-menu-button {
+  grid-column: 1;
+  grid-row: 1;
+}
+.app-framed .app-menu-button:hover,
+.app-framed .app-drawer-close:hover {
+  background: var(--fill-hover);
+}
+
+/* The menu sheet: a native modal <dialog> from the left, over a dimmed page. */
+.app-framed .app-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, 86vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-right: var(--card-border);
+  background: var(--sidebar-bg);
+  -webkit-backdrop-filter: var(--sidebar-blur);
+  backdrop-filter: var(--sidebar-blur);
+  color: var(--ink);
+  /* The page beside the sheet is dimmed by a spread shadow, not by ::backdrop: the sheet
+     blurs what is behind it, and a dimmed ::backdrop under it would turn the sheet grey and
+     take its small grey text below 4.5:1. The ::backdrop stays, clear, to catch the tap. */
+  box-shadow:
+    0 0 0 100vmax rgba(0, 0, 0, 0.32),
+    var(--shadow-2);
+  overflow-y: auto;
+}
+.app-framed .app-drawer[open] {
+  animation: app-drawer-in var(--dur-3) var(--ease-out);
+}
+.app-framed .app-drawer::backdrop {
+  background: transparent;
+}
+.app-framed .app-drawer-body {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.app-framed .app-drawer-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.app-framed .app-drawer .app-brand {
+  padding-right: 60px;
+}
+@keyframes app-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-framed .app-drawer[open] {
+    animation: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-framed .app-topbar {
+    display: none;
+  }
+  .app-framed .app-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    width: var(--sidebar-w);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--sidebar-bg-solid);
+    border-right: 1px solid var(--rule-soft);
+  }
+  .app-framed .app-main {
+    margin-left: var(--sidebar-w);
+  }
+}
+
+/* On paper a framed page is its content alone. (The printed history pages are never framed;
+   this is for anyone who prints, say, the Cases list.) */
+@media print {
+  .app-framed .app-sidebar,
+  .app-framed .app-topbar,
+  .app-framed .skip-link,
+  .app-framed .app-drawer {
+    display: none;
+  }
+  .app-framed .app-main {
+    margin-left: 0;
+  }
+}

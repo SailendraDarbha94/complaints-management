@@ -72,3 +72,26 @@ export function sectionTitle(pathname: string): string {
   const href = activeHref(pathname);
   return NAV_ITEMS.find((item) => item.href === href)?.label ?? 'Complaints Register';
 }
+
+/** Honorifics left out of the footer's initials, so "Dr. Asha Rao" is AR, not DR. */
+const TITLES = new Set(['dr', 'mr', 'mrs', 'ms', 'prof', 'smt', 'sri', 'shri', 'kum']);
+
+/**
+ * The letters in the footer's circle: the first and last words of the name, ignoring titles
+ * such as "Dr.", or one letter for a single word or an email address (the footer's fallback
+ * when the name is empty). Never empty: a name with no letters at all gives "?".
+ */
+export function initials(name: string): string {
+  const local = name.includes('@') ? (name.split('@', 1)[0] ?? '') : name;
+  const words = local
+    .split(/[\s._-]+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter((w) => w.length > 0);
+  const named = words.filter((w) => !TITLES.has(w.toLowerCase()));
+  const use = named.length > 0 ? named : words;
+  if (use.length === 0) return '?';
+  const first = use[0]!;
+  const last = use[use.length - 1]!;
+  const letters = name.includes('@') || use.length === 1 ? first.charAt(0) : first.charAt(0) + last.charAt(0);
+  return letters.toUpperCase();
+}
