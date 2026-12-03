@@ -110,11 +110,12 @@ export class SchedulerService {
   }
 
   /**
-   * The daily tick: wake expired snoozes, escalate what is overdue, and flag any open
-   * case that nobody is chasing.
+   * The daily tick: stop anything still live on a closed case, wake expired snoozes,
+   * escalate what is overdue, and flag any open case that nobody is chasing.
    */
   async daily(now: Date = new Date()): Promise<Record<string, number>> {
     const totals = {
+      stoppedOnClosedCases: 0,
       woken: 0,
       escalated: 0,
       proposals: 0,
@@ -131,10 +132,15 @@ export class SchedulerService {
       await withCouncil({ councilId: council.id }, async (tx: Tx) => {
         const ctx = { councilId: council.id, userId: null, config: council.config };
 
-        // Order matters: escalate and sweep first, so the digest reports the queue as it
-        // stands after the engine has run, not as it stood yesterday evening.
+        // Order matters. Stop what is still live on a closed case first, so the tick never
+        // wakes, escalates or proposes on a finished case (closures made before closing
+        // stopped everything left such rows). Then escalate and sweep, so the digest
+        // reports the queue as it stands after the engine has run, not as it stood
+        // yesterday evening.
+        const stopped = await this.followups.stopOnClosedCases(tx, ctx, now);
         const tick = await this.followups.tick(tx, ctx, now);
         const sweep = await this.followups.sweepNoNextStep(tx, ctx, now);
+        totals.stoppedOnClosedCases += stopped;
         totals.woken += tick.woken;
         totals.escalated += tick.escalated;
         totals.proposals += tick.proposals;

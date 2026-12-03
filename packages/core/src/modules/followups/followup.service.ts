@@ -22,6 +22,12 @@ import { DomainError } from '../../common/domain-error.js';
  * means nothing was ever scheduled, and a case with no timer is invisible to a
  * timer-based system — which is exactly how a case goes quiet for thirty-four days.
  *
+ * Its mirror image holds too: **a closed case owns no live follow-up.** Closing a case
+ * stops every one still live on it, whatever its stage (stopForClosedCase), and the nightly
+ * job stops any that a closure made before that rule existed left behind
+ * (stopOnClosedCases). The Today queue and the tick also pass closed cases by, so a reminder
+ * that slipped through is neither shown nor escalated.
+ *
  * Three rules the engine will not break, each with a reason written next to it:
  *   - Escalation creates a NEW row. Nothing is mutated in place, so notice 1 -> 2 -> 3 is
  *     provable as three obligations with three dates.
@@ -67,6 +73,14 @@ export interface FollowupRow {
 
 /** Live means it still demands something: open, or open-but-snoozed. */
 const LIVE = ['open', 'snoozed'] as const;
+
+/**
+ * The note on every follow-up stopped because its case was closed, written for whoever
+ * reads the row. Exact, because the Case history recognises a reminder stopped by a closure
+ * by this text alone (modules/cases/case-history.ts), as it recognises a cancellation's by
+ * CANCELLATION_NOTE_PREFIX: both writes use this one constant, so the two cannot drift.
+ */
+export const CLOSURE_NOTE = 'Stopped because the case was closed.';
 
 export class FollowupService {
   calendarOf(config: CouncilConfig): Calendar {
@@ -337,6 +351,90 @@ export class FollowupService {
   }
 
   /**
+   * Stop chasing everything on a case, because the case has been closed.
+   *
+   * A closed case is not followed up. Before this existed, closing a case retired only the
+   * few stages its closing step named, so a dentist's reply chase, an "ex parte?" proposal
+   * or a task the officer had set stayed live: it sat on Follow-ups, on the Dashboard and
+   * in the morning email, and the nightly tick went on escalating it - to the point of
+   * proposing ex parte against a named dentist on a finished case.
+   *
+   * Every live row, whatever its stage, as cancelForCase stops them. `superseded`, not
+   * `cancelled`: nobody dismissed these, the case moved past them. Attributed as a
+   * dismissal is - when, by whom, and a note saying why - so the Case history can say
+   * "stopped because the case was closed" rather than leave the chase to evaporate.
+   *
+   * `at` is the closure's own time (the step's occurredAt), not the clock: a closure can be
+   * backdated ("When did this happen?"), and the history dates a stopped reminder by this,
+   * so it must agree with the step - the same reasoning as closeForRespondent's `at`.
+   *
+   * Nothing brings these back. REOPEN is for a disputed order or a rehearing, not an undo,
+   * and it opens `no_next_step` so the officer schedules what comes next; and
+   * reopenAfterCancellation looks only for rows a cancellation stopped.
+   */
+  async stopForClosedCase(
+    tx: Tx,
+    ctx: EngineContext,
+    args: { caseFileId: string; at: Date },
+  ): Promise<number> {
+    const rows = await tx
+      .update(followUp)
+      .set({
+        status: 'superseded',
+        satisfiedAt: args.at,
+        satisfiedBy: ctx.userId ?? null,
+        resolutionNote: CLOSURE_NOTE,
+      })
+      .where(
+        and(
+          eq(followUp.councilId, ctx.councilId),
+          eq(followUp.caseFileId, args.caseFileId),
+          inArray(followUp.status, [...LIVE]),
+        ),
+      )
+      .returning({ id: followUp.id });
+    return rows.length;
+  }
+
+  /**
+   * The nightly repair: stop every follow-up still live on a closed case of this council.
+   *
+   * Closing a case stops its follow-ups in the same transaction (stopForClosedCase), but
+   * cases closed before that rule existed kept theirs, and they are in the register now.
+   * This finds them, and anything else that ever lands on a closed case, the way the
+   * no-next-step sweep notices silence: an invariant enforced every night rather than a
+   * one-off migration that would fix today's rows and none of tomorrow's.
+   *
+   * Same status and note as a closure, so the history reads them the same way. Dated
+   * `now`, because that is when they really stopped - the closure itself, possibly months
+   * ago, did not stop them - and attributed to nobody, because the system did it.
+   *
+   * "Closed" is the state or a closing date, as respondent.service reads it. Idempotent:
+   * it only touches live rows, and leaves none. RTI rows have no case (case_file_id is
+   * null), so the join never reaches them: a statutory clock does not stop because a case
+   * it mentions was closed. Rows already ended are not live, so not touched.
+   */
+  async stopOnClosedCases(tx: Tx, ctx: EngineContext, now?: Date): Promise<number> {
+    const stopped = await tx.execute<{ id: string }>(sql`
+      UPDATE follow_up f
+      SET status = 'superseded',
+          satisfied_at = ${now ?? new Date()}::timestamptz,
+          satisfied_by = NULL,
+          resolution_note = ${CLOSURE_NOTE}
+      WHERE f.council_id = ${ctx.councilId}::uuid
+        AND f.status IN ('open','snoozed')
+        AND EXISTS (
+          SELECT 1 FROM case_file c
+          WHERE c.council_id = ${ctx.councilId}::uuid
+            AND c.id = f.case_file_id
+            AND (c.state = 'closed' OR c.closed_at IS NOT NULL)
+        )
+      RETURNING f.id
+    `);
+    return stopped.rows.length;
+  }
+
+  /**
    * Put back the chase a cancellation stopped, when the cancellation is undone.
    *
    * Restoring a case is a safety net - the officer asked that taking a case off the lists
@@ -362,6 +460,11 @@ export class FollowupService {
    * sweep runs straight after this, flagging the case again if nothing else is live and
    * leaving it alone if something is. Anything whose dedupe key is already live again is
    * skipped rather than duplicated (ON CONFLICT against follow_up_dedupe_uq).
+   *
+   * Nothing comes back onto a closed case. A closed case is not followed up, and a closed
+   * case can be cancelled and then restored: whatever the cancellation found live on it -
+   * a reminder left behind by a closure made before closing stopped everything - stays
+   * stopped, rather than returning to Follow-ups on a finished case.
    */
   async reopenAfterCancellation(
     tx: Tx,
@@ -392,6 +495,12 @@ export class FollowupService {
         AND f.satisfied_at = ${args.cancelledAt}::timestamptz
         AND f.resolution_note = ${args.note}
         AND f.stage <> 'no_next_step'
+        AND NOT EXISTS (
+          SELECT 1 FROM case_file c
+          WHERE c.council_id = ${ctx.councilId}::uuid
+            AND c.id = f.case_file_id
+            AND (c.state = 'closed' OR c.closed_at IS NOT NULL)
+        )
       ON CONFLICT DO NOTHING
       RETURNING id
     `);
@@ -403,6 +512,12 @@ export class FollowupService {
    *
    * Wakes snoozed rows whose snooze has expired, then escalates anything overdue. It
    * creates rows and nothing else: no state transition, no notice counter, no closure.
+   *
+   * It never escalates or proposes anything on a case that is closed or cancelled. Nothing
+   * should be live on one - closing and cancelling both stop the chase, and the nightly job
+   * stops what older closures left (stopOnClosedCases, run before this) - but the end of
+   * this ladder is an ex parte proposal against a named dentist, so it does not rest on
+   * "should".
    */
   async tick(
     tx: Tx,
@@ -434,14 +549,17 @@ export class FollowupService {
           eq(followUp.councilId, ctx.councilId),
           eq(followUp.status, 'open'),
           sql`${followUp.dueOn} < ${today}::date`,
-          // Never on a case cancelled as opened in error. There should be nothing live on
-          // one - cancel() stops it all, and the case row lock keeps a write racing the
-          // cancel from opening more after it (see case-guard) - but this is the step that
-          // ends in an ex parte proposal against a named dentist, on a case no list shows,
-          // so it does not rest on "should".
+          // Never on a case cancelled as opened in error, nor on a closed one (the state or
+          // a closing date, as "closed" is read everywhere). There should be nothing live on
+          // either - cancel() and a closing step stop it all, the case row lock keeps a
+          // write racing them from opening more after (see case-guard), and the nightly job
+          // stops what closures made before that rule left behind - but this is the step
+          // that ends in an ex parte proposal against a named dentist, on a case no list
+          // shows, so it does not rest on "should".
           sql`NOT EXISTS (
             SELECT 1 FROM case_file c
-            WHERE c.id = ${followUp.caseFileId} AND c.deleted_at IS NOT NULL
+            WHERE c.id = ${followUp.caseFileId}
+              AND (c.deleted_at IS NOT NULL OR c.state = 'closed' OR c.closed_at IS NOT NULL)
           )`,
         ),
       );
@@ -564,7 +682,10 @@ export class FollowupService {
              'no_next_step:' || c.id::text || ':-:'
       FROM case_file c
       WHERE c.council_id = ${ctx.councilId}::uuid
+        -- Closed as stopOnClosedCases reads it, the state or a closing date: a flag raised
+        -- here on a case that one stops would be stopped and raised again every night.
         AND c.state <> 'closed'
+        AND c.closed_at IS NULL
         AND c.on_hold = false
         -- Cancelled as opened in error: nothing is SUPPOSED to be scheduled on it, and
         -- flagging it every night would put a case that does not exist at the top of Today.

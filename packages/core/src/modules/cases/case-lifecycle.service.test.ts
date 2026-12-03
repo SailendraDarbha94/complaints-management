@@ -1,12 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { closeDb, initDb, withCouncil, type Db, type Tx } from '@ksdc/db';
 import { KSDC_CONFIG } from '@ksdc/config';
-import { CASE_STATES, parseCaseNumber } from '@ksdc/contracts';
+import { CASE_STATES, parseCaseNumber, transitionFor, type CaseEvent } from '@ksdc/contracts';
 import { addDaysByBasis } from '../../common/working-days.js';
-import { FollowupService, type EngineContext } from '../followups/followup.service.js';
+import { CLOSURE_NOTE, FollowupService, type EngineContext } from '../followups/followup.service.js';
+import { RtiService } from '../rti/rti.service.js';
 import { CaseIntakeService } from './case-intake.service.js';
-import { CaseLifecycleService, TransitionNotAllowedError } from './case-lifecycle.service.js';
+import {
+  CaseLifecycleService,
+  TransitionNotAllowedError,
+  type ApplyEventInput,
+} from './case-lifecycle.service.js';
 import { makeRespondent, seedCouncilAndOfficer } from '../../test-support/fixtures.js';
 
 /**
@@ -21,6 +26,7 @@ const officer = '99999999-9999-4999-8999-999999999999';
 const followups = new FollowupService();
 const intake = new CaseIntakeService(followups);
 const lifecycle = new CaseLifecycleService(followups);
+const rti = new RtiService();
 const ctx: EngineContext = { councilId, userId: officer, config: KSDC_CONFIG };
 
 const RECEIVED = new Date('2026-09-10T05:30:00Z');
@@ -609,6 +615,195 @@ describe('holds and reopening', () => {
       );
       expect(row.rows[0]!.closed_at).toBeNull();
       expect(row.rows[0]!.closure_reason).toBeNull();
+    });
+  });
+});
+
+describe('closing a case stops its whole chase', () => {
+  // The closure is typed in for a day well before it was entered ("When did this happen?"),
+  // so a reminder stamped with the clock instead of the step would be caught.
+  const CLOSED_ON = new Date('2026-09-25T06:00:00Z');
+  const PLANTED = new Date('2026-09-12T06:00:00Z');
+
+  interface Closing {
+    event: CaseEvent;
+    /** Brings a new case to a state the event closes from, with that state's own chase. */
+    prepare: (tx: Tx) => Promise<string>;
+    input: Partial<ApplyEventInput>;
+  }
+
+  async function underScrutinyWithNotice(tx: Tx) {
+    const { caseFileId } = await newComplaint(tx);
+    await lifecycle.apply(tx, ctx, { caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL' });
+    const { caseRespondentId } = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr Test Closure' });
+    await lifecycle.apply(tx, ctx, {
+      caseFileId,
+      event: 'ISSUE_RESPONDENT_NOTICE',
+      caseRespondentId,
+      notice: { serviceMode: 'email', sentAt: RECEIVED },
+    });
+    return { caseFileId, caseRespondentId };
+  }
+
+  const CLOSINGS: Closing[] = [
+    {
+      event: 'CLOSE',
+      prepare: async (tx) => (await newComplaint(tx)).caseFileId,
+      input: { reason: 'Withdrawn by the complainant', closureReason: 'withdrawn' },
+    },
+    {
+      // The dentist's reply chase is live, and REPORT_SETTLEMENT supersedes nothing.
+      event: 'REPORT_SETTLEMENT',
+      prepare: async (tx) => (await underScrutinyWithNotice(tx)).caseFileId,
+      input: { reason: 'The patient and the dentist settled between themselves' },
+    },
+    {
+      event: 'MARK_COMPLAINANT_UNRESPONSIVE',
+      prepare: async (tx) => {
+        const { caseFileId } = await newComplaint(tx);
+        await lifecycle.apply(tx, ctx, { caseFileId, event: 'REQUEST_DOCUMENTS' });
+        return caseFileId;
+      },
+      input: { reason: 'No documents after two reminders' },
+    },
+    {
+      event: 'DESPATCH_ORDER',
+      prepare: async (tx) => {
+        const { caseFileId, caseRespondentId } = await underScrutinyWithNotice(tx);
+        await lifecycle.apply(tx, ctx, { caseFileId, event: 'RECORD_RESPONDENT_REPLY', caseRespondentId });
+        await lifecycle.apply(tx, ctx, { caseFileId, event: 'RECORD_DECISION' });
+        return caseFileId;
+      },
+      input: {},
+    },
+  ];
+
+  /** What a closure made before this fix left live: a task, a proposal (snoozed), and one already done. */
+  async function plantChase(tx: Tx, caseFileId: string) {
+    const task = await followups.open(
+      tx,
+      ctx,
+      { stage: 'ad_hoc', caseFileId, waitingOnKind: 'council_officer', title: 'Ring the clinic', dedupeSuffix: 'task' },
+      PLANTED,
+    );
+    const proposal = await followups.open(
+      tx,
+      ctx,
+      { stage: 'propose_ex_parte', caseFileId, waitingOnKind: 'council_officer' },
+      PLANTED,
+    );
+    await followups.snooze(tx, ctx, { followUpId: proposal.id, until: '2027-01-15' });
+    const done = await followups.open(
+      tx,
+      ctx,
+      { stage: 'ad_hoc', caseFileId, waitingOnKind: 'council_officer', title: 'Send the bills back', dedupeSuffix: 'done' },
+      PLANTED,
+    );
+    await followups.dismiss(tx, ctx, { followUpId: done.id, reason: 'Done by hand' });
+    return { taskId: task.id, proposalId: proposal.id, doneId: done.id };
+  }
+
+  async function rowsOf(tx: Tx, where: SQL) {
+    const r = await tx.execute<{
+      id: string;
+      stage: string;
+      status: string;
+      satisfied_at: Date | null;
+      satisfied_by: string | null;
+      resolution_note: string | null;
+    }>(sql`SELECT id, stage::text AS stage, status::text AS status, satisfied_at, satisfied_by, resolution_note
+           FROM follow_up WHERE ${where}`);
+    return new Map(r.rows.map((row) => [row.id, row]));
+  }
+
+  it.each(CLOSINGS.map((c) => [c.event, c] as const))(
+    '%s stops every live follow-up on the case, dated by the closure, and nothing elsewhere',
+    async (event, closing) => {
+      await withCouncil({ councilId, userId: officer }, async (tx) => {
+        const caseFileId = await closing.prepare(tx);
+        const planted = await plantChase(tx, caseFileId);
+        const { rtiRequestId } = await rti.receive(tx, ctx, {
+          receivedOn: '2026-09-15',
+          receivedVia: 'post',
+          applicantName: 'Mr Test Applicant',
+          requestText: 'Copies of the file of this complaint.',
+          applicationFeeReceived: true,
+          caseFileIds: [caseFileId],
+        });
+        const other = await newComplaint(tx, 'Another, still open');
+
+        const liveBefore = await followups.liveForCase(tx, ctx, caseFileId);
+        // The state's own chase, the planted task and the snoozed proposal.
+        expect(liveBefore.map((f) => f.id)).toEqual(expect.arrayContaining([planted.taskId, planted.proposalId]));
+        expect(liveBefore.find((f) => f.id === planted.proposalId)!.status).toBe('snoozed');
+        const doneBefore = (await rowsOf(tx, sql`id = ${planted.doneId}::uuid`)).get(planted.doneId)!;
+        const otherBefore = (await followups.liveForCase(tx, ctx, other.caseFileId)).map((f) => f.id).sort();
+        const rtiBefore = await rowsOf(tx, sql`rti_request_id = ${rtiRequestId}::uuid AND status IN ('open','snoozed')`);
+        expect(rtiBefore.size).toBeGreaterThan(0);
+
+        const r = await lifecycle.apply(tx, ctx, { caseFileId, event, occurredAt: CLOSED_ON, ...closing.input });
+        expect(r.to).toBe('closed');
+        // Everything that was live was retired by this step, and says so.
+        expect(r.followupsSuperseded).toBe(liveBefore.length);
+        expect(await followups.liveForCase(tx, ctx, caseFileId)).toEqual([]);
+
+        const closedAt = (
+          await tx.execute<{ closed_at: Date }>(sql`SELECT closed_at FROM case_file WHERE id = ${caseFileId}::uuid`)
+        ).rows[0]!.closed_at;
+        expect(new Date(closedAt).toISOString()).toBe(CLOSED_ON.toISOString());
+
+        const after = await rowsOf(tx, sql`case_file_id = ${caseFileId}::uuid`);
+        const ruleOwn = new Set<string>(transitionFor(event).supersedes ?? []);
+        for (const f of liveBefore) {
+          const row = after.get(f.id)!;
+          expect(row.status, f.stage).toBe('superseded');
+          // The stages the rule names are superseded as before; the rest carry the closure.
+          if (ruleOwn.has(f.stage)) continue;
+          expect(row.resolution_note, f.stage).toBe(CLOSURE_NOTE);
+          expect(row.satisfied_by, f.stage).toBe(officer);
+          // The closure's own date, the same instant as case_file.closed_at - not the clock.
+          expect(new Date(row.satisfied_at!).toISOString(), f.stage).toBe(CLOSED_ON.toISOString());
+        }
+        for (const id of [planted.taskId, planted.proposalId]) {
+          expect(after.get(id)).toMatchObject({ status: 'superseded', resolution_note: CLOSURE_NOTE });
+        }
+
+        // Already ended: left exactly as it was.
+        expect(after.get(planted.doneId)).toEqual(doneBefore);
+        // Another case, and the RTI application about this one, are not touched.
+        expect((await followups.liveForCase(tx, ctx, other.caseFileId)).map((f) => f.id).sort()).toEqual(otherBefore);
+        const rtiAfter = await rowsOf(tx, sql`rti_request_id = ${rtiRequestId}::uuid AND status IN ('open','snoozed')`);
+        expect([...rtiAfter.keys()].sort()).toEqual([...rtiBefore.keys()].sort());
+      });
+    },
+  );
+
+  it('REOPEN brings none of it back, and asks for a next step instead', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx);
+      const planted = await plantChase(tx, caseFileId);
+      await lifecycle.apply(tx, ctx, {
+        caseFileId,
+        event: 'CLOSE',
+        reason: 'Withdrawn by the complainant',
+        closureReason: 'withdrawn',
+        occurredAt: CLOSED_ON,
+      });
+
+      await lifecycle.apply(tx, ctx, {
+        caseFileId,
+        event: 'REOPEN',
+        reason: 'The complainant disputes the order',
+      });
+
+      // REOPEN is for a disputed order or a rehearing, not an undo: what closing stopped stays
+      // stopped, and the case is flagged so the officer schedules what comes next.
+      const live = await followups.liveForCase(tx, ctx, caseFileId);
+      expect(live.map((f) => f.stage)).toEqual(['no_next_step']);
+      const after = await rowsOf(tx, sql`id IN (${planted.taskId}::uuid, ${planted.proposalId}::uuid)`);
+      for (const row of after.values()) {
+        expect(row).toMatchObject({ status: 'superseded', resolution_note: CLOSURE_NOTE });
+      }
     });
   });
 });

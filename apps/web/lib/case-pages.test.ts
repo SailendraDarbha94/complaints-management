@@ -202,6 +202,30 @@ describe('the case page', () => {
     );
   });
 
+  it('says why nothing is scheduled: the sweep on an open case, not followed up on a closed or cancelled one', async () => {
+    const nextStep = (html: string) =>
+      html.match(/<h2>What happens next<\/h2><\/div><div class="panel-body"><p class="muted">([^<]*)<\/p>/)?.[1] ?? null;
+
+    expect(nextStep(await casePage())).toBe(
+      'Nothing is scheduled against this case. The nightly sweep will flag it.',
+    );
+    // The sweep passes a closed case by, so promising it would flag one is untrue.
+    st.detail = detail({ state: 'closed', closed_at: '2026-11-30T06:00:00Z', closure_reason: 'withdrawn' });
+    expect(nextStep(await casePage())).toBe('Nothing is scheduled. A closed case is not followed up.');
+    // Closed is the state or a closing date, as the services read it.
+    st.detail = detail({ closed_at: '2026-11-30T06:00:00Z' });
+    expect(nextStep(await casePage())).toBe('Nothing is scheduled. A closed case is not followed up.');
+    // A closed case that was then cancelled says what matters more: it was cancelled.
+    st.detail = detail({
+      state: 'closed',
+      closed_at: '2026-11-30T06:00:00Z',
+      closure_reason: 'withdrawn',
+      deleted_at: '2026-12-01T06:00:00Z',
+      deletion_reason: 'A test',
+    });
+    expect(nextStep(await casePage())).toBe('Nothing is scheduled. A cancelled case is not followed up.');
+  });
+
   it('sets the complainant address in monospace, as verbatim, and the Sl. No. in the body font', async () => {
     const html = await casePage();
     expect(html).toContain(

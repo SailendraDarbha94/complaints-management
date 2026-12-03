@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { closeDb, initDb, withCouncil, type Db } from '@ksdc/db';
 import { KSDC_CONFIG } from '@ksdc/config';
-import { FollowupService, type EngineContext } from '../followups/followup.service.js';
+import { CLOSURE_NOTE, FollowupService, type EngineContext } from '../followups/followup.service.js';
 import { QueueService } from '../followups/queue.service.js';
 import { CaseIntakeService } from '../cases/case-intake.service.js';
 import { CaseLifecycleService } from '../cases/case-lifecycle.service.js';
@@ -166,6 +166,79 @@ describe('the daily job', () => {
     expect(row.rows[0]!.status).toBe('ok');
     expect(row.rows[0]!.finished_at).toBeTruthy();
     expect(row.rows[0]!.stats).toBeTruthy();
+  });
+
+  it('stops what an older closure left live, before the tick, and reports how many', async () => {
+    const { date, at } = nextDay();
+
+    // The order is the point: stopped first, the tick never sees the row at all.
+    const order: string[] = [];
+    class Recording extends FollowupService {
+      override async stopOnClosedCases(...args: Parameters<FollowupService['stopOnClosedCases']>) {
+        order.push('stop');
+        return super.stopOnClosedCases(...args);
+      }
+      override async tick(...args: Parameters<FollowupService['tick']>) {
+        order.push('tick');
+        return super.tick(...args);
+      }
+    }
+    const recording = new SchedulerService(new Recording(), new DigestService(queue, mailer));
+
+    // A case closed before closing stopped everything: its document reminder is long
+    // overdue, snoozed until a day that has passed, and still live.
+    const received = new Date('2026-06-01T05:30:00Z');
+    const { caseNumber, followUpId } = await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await intake.create(tx, ctx, {
+        summary: 'Closed with a reminder left live',
+        receivedAt: received,
+        complainant: { fullName: 'Smt. Closed Probe' },
+      });
+      await lifecycle.apply(tx, ctx, { caseFileId: c.caseFileId, event: 'REQUEST_DOCUMENTS', occurredAt: received });
+      const [f] = await followups.liveForCase(tx, ctx, c.caseFileId);
+      await followups.snooze(tx, ctx, { followUpId: f!.id, until: '2026-08-01' });
+      await tx.execute(sql`UPDATE case_file SET state = 'closed', closed_at = '2026-07-01T06:00:00Z',
+                             closure_reason = 'withdrawn'
+                           WHERE id = ${c.caseFileId}::uuid`);
+      return { caseNumber: c.caseNumber, followUpId: f!.id };
+    });
+
+    const result = await recording.run('daily', date, () => recording.daily(at));
+    expect(result.status).toBe('ok');
+    const stats = result.result as Record<string, number>;
+    expect(stats.stoppedOnClosedCases).toBeGreaterThanOrEqual(1);
+
+    // Stop, then tick, for every council the job visited.
+    expect(order.length).toBeGreaterThanOrEqual(2);
+    expect(order).toEqual(order.map((_, i) => (i % 2 === 0 ? 'stop' : 'tick')));
+
+    const rows = await withCouncil({ councilId }, (tx) =>
+      tx.execute<{
+        status: string;
+        snoozed_until: string | null;
+        satisfied_at: Date | null;
+        satisfied_by: string | null;
+        resolution_note: string | null;
+        escalations: number;
+      }>(sql`
+        SELECT f.status::text AS status, f.snoozed_until::text AS snoozed_until, f.satisfied_at,
+               f.satisfied_by, f.resolution_note,
+               (SELECT count(*)::int FROM follow_up e WHERE e.escalated_from_id = f.id) AS escalations
+        FROM follow_up f WHERE f.id = ${followUpId}::uuid
+      `),
+    );
+    expect(rows.rows[0]).toMatchObject({
+      status: 'superseded',
+      resolution_note: CLOSURE_NOTE,
+      satisfied_by: null,
+      // Never woken by the tick (which would have cleared this), never escalated.
+      snoozed_until: '2026-08-01',
+      escalations: 0,
+    });
+    expect(new Date(rows.rows[0]!.satisfied_at!).toISOString()).toBe(at.toISOString());
+
+    // And the morning email does not mention the finished case.
+    for (const m of mailer.sent) expect(m.text).not.toContain(caseNumber);
   });
 });
 

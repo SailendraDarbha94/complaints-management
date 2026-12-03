@@ -69,6 +69,7 @@ import {
 import { DomainError } from '../../common/domain-error.js';
 import { EVENT_FOR_KIND } from '../correspondence/correspondence.service.js';
 import { CANCEL_EVENT, CANCELLATION_NOTE_PREFIX, RESTORE_EVENT } from './case-lifecycle.service.js';
+import { CLOSURE_NOTE } from '../followups/followup.service.js';
 
 /**
  * The Case history, built from the register's own rows by fixed rules.
@@ -1079,6 +1080,9 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
       day: last.satisfiedAt ? day(last.satisfiedAt) : null,
       note: last.resolutionNote,
       stoppedByCancellation: Boolean(last.resolutionNote?.startsWith(CANCELLATION_NOTE_PREFIX)),
+      // Exactly the closure's note. Only closing a case, and the nightly job repairing an
+      // older closure, write it (FollowupService.stopForClosedCase, stopOnClosedCases).
+      stoppedByClosure: last.status === 'superseded' && last.resolutionNote === CLOSURE_NOTE,
       proposalRaised: last.status === 'escalated',
     });
     const text =

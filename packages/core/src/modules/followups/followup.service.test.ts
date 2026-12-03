@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { closeDb, initDb, withCouncil, type Db, type Tx } from '@ksdc/db';
 import { KSDC_CONFIG, type CouncilConfig } from '@ksdc/config';
-import { FollowupService, type EngineContext } from './followup.service.js';
+import { CLOSURE_NOTE, FollowupService, type EngineContext } from './followup.service.js';
+import { RtiService } from '../rti/rti.service.js';
 import { makeCaseFile, makeRespondent, seedCouncilAndOfficer } from '../../test-support/fixtures.js';
 
 /**
@@ -54,6 +55,22 @@ async function makeCaseWithRespondent(tx: Tx) {
   const caseFileId = await makeCase(tx, 'awaiting_respondent_reply');
   const { caseRespondentId } = await makeRespondent(tx, { councilId, caseFileId });
   return { caseFileId, caseRespondentId };
+}
+
+/**
+ * Close a case the way the register reads "closed", by hand and leaving its follow-ups
+ * live - what a closure made before closing stopped everything left behind. `state` is the
+ * case state proper; `date-only` is a closing date on a case whose state says otherwise,
+ * the other half of "closed" as every query reads it.
+ */
+async function closeByHand(tx: Tx, caseFileId: string, how: 'state' | 'date-only' = 'state') {
+  if (how === 'state') {
+    await tx.execute(sql`UPDATE case_file SET state = 'closed', closed_at = '2026-09-20T06:00:00Z',
+                           closure_reason = 'withdrawn'
+                         WHERE id = ${caseFileId}::uuid`);
+  } else {
+    await tx.execute(sql`UPDATE case_file SET closed_at = '2026-09-20T06:00:00Z' WHERE id = ${caseFileId}::uuid`);
+  }
 }
 
 describe('opening a follow-up', () => {
@@ -361,6 +378,60 @@ describe('escalation', () => {
     });
   });
 
+  it('never escalates or proposes on a closed case, even with a live row left on it', async () => {
+    // Defence in depth: closing stops the chase, and the nightly job stops what older
+    // closures left - but the end of this ladder is an ex parte proposal against a named
+    // dentist, and a finished case must never get one because a row slipped through.
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const chase = async (caseFileId: string, caseRespondentId: string) =>
+        svc.open(
+          tx,
+          ctx,
+          { stage: 'await_respondent_explanation', caseFileId, caseRespondentId, waitingOnKind: 'respondent' },
+          DAY0,
+        );
+
+      // Closed by its state: one rung due to escalate, one at the top of the ladder.
+      const closed = await makeCaseWithRespondent(tx);
+      const { caseRespondentId: second } = await makeRespondent(tx, { councilId, caseFileId: closed.caseFileId, name: 'Dr Top Rung' });
+      const rung = await chase(closed.caseFileId, closed.caseRespondentId);
+      const top = await chase(closed.caseFileId, second);
+      await tx.execute(sql`UPDATE follow_up SET escalation_level = 2 WHERE id = ${top.id}::uuid`);
+      await closeByHand(tx, closed.caseFileId, 'state');
+
+      // Closed by its closing date alone.
+      const dated = await makeCaseWithRespondent(tx);
+      const datedRung = await chase(dated.caseFileId, dated.caseRespondentId);
+      await closeByHand(tx, dated.caseFileId, 'date-only');
+
+      // An open case beside them, due the same day, so the tick is shown to be running.
+      const open = await makeCaseWithRespondent(tx);
+      const openRung = await chase(open.caseFileId, open.caseRespondentId);
+
+      // Due 18 Sep; the rule escalates seven working days later.
+      const r = await svc.tick(tx, ctx, at('2026-09-28'));
+      expect(r.escalated).toBe(1);
+      expect(r.proposals).toBe(0);
+
+      const rows = await tx.execute<{ id: string; status: string; escalation_level: number }>(sql`
+        SELECT id, status, escalation_level FROM follow_up
+        WHERE id IN (${rung.id}::uuid, ${top.id}::uuid, ${datedRung.id}::uuid, ${openRung.id}::uuid)
+      `);
+      const byId = new Map(rows.rows.map((x) => [x.id, x]));
+      expect(byId.get(rung.id)).toMatchObject({ status: 'open', escalation_level: 0 });
+      expect(byId.get(top.id)).toMatchObject({ status: 'open', escalation_level: 2 });
+      expect(byId.get(datedRung.id)).toMatchObject({ status: 'open', escalation_level: 0 });
+      expect(byId.get(openRung.id)!.status).toBe('escalated');
+
+      const opened = await tx.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM follow_up
+        WHERE case_file_id IN (${closed.caseFileId}::uuid, ${dated.caseFileId}::uuid)
+          AND (stage = 'propose_ex_parte' OR escalated_from_id IS NOT NULL)
+      `);
+      expect(opened.rows[0]!.n).toBe(0);
+    });
+  });
+
   it('never escalates a proposal — it waits for a person indefinitely', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const caseId = await makeCase(tx);
@@ -438,6 +509,83 @@ describe('the no-next-step invariant', () => {
       `);
       await svc.sweepNoNextStep(tx, ctx, DAY0);
       expect(await svc.liveForCase(tx, ctx, held)).toHaveLength(0);
+    });
+  });
+});
+
+describe('the nightly repair of closed cases', () => {
+  const NOW = new Date('2026-10-01T03:30:00Z');
+
+  it('stops what an older closure left live, once, and nothing else', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const open = (caseFileId: string, stage: 'ad_hoc' | 'await_patient_docs', dedupeSuffix?: string) =>
+        svc.open(
+          tx,
+          ctx,
+          { stage, caseFileId, waitingOnKind: stage === 'ad_hoc' ? 'council_officer' : 'complainant', dedupeSuffix },
+          DAY0,
+        );
+
+      // Closed by its state: a live task, a snoozed reminder, and one the officer dismissed.
+      const closed = await makeCase(tx);
+      const task = await open(closed, 'ad_hoc', 'task');
+      const docs = await open(closed, 'await_patient_docs');
+      await svc.snooze(tx, ctx, { followUpId: docs.id, until: '2026-12-31' });
+      const dismissed = await open(closed, 'ad_hoc', 'dismissed');
+      await svc.dismiss(tx, ctx, { followUpId: dismissed.id, reason: 'Done by phone' });
+      // Closed by its closing date alone.
+      const dated = await makeCase(tx);
+      const datedTask = await open(dated, 'ad_hoc');
+      // An open case, and an RTI application about the closed one: neither is touched.
+      const stillOpen = await makeCase(tx);
+      const openTask = await open(stillOpen, 'ad_hoc');
+      const { rtiRequestId } = await new RtiService().receive(tx, ctx, {
+        receivedOn: '2026-09-15',
+        receivedVia: 'post',
+        applicantName: 'Mr Test Applicant',
+        requestText: 'Copies of the file of this complaint.',
+        applicationFeeReceived: true,
+        caseFileIds: [closed],
+      });
+      await closeByHand(tx, closed, 'state');
+      await closeByHand(tx, dated, 'date-only');
+
+      const rowsOf = async (where: SQL) =>
+        (
+          await tx.execute<{
+            id: string;
+            status: string;
+            satisfied_at: Date | null;
+            satisfied_by: string | null;
+            resolution_note: string | null;
+          }>(sql`SELECT id, status::text AS status, satisfied_at, satisfied_by, resolution_note
+                 FROM follow_up WHERE ${where} ORDER BY id`)
+        ).rows;
+      const dismissedBefore = await rowsOf(sql`id = ${dismissed.id}::uuid`);
+      const rtiBefore = await rowsOf(sql`rti_request_id = ${rtiRequestId}::uuid`);
+      expect(rtiBefore.filter((x) => x.status === 'open').length).toBeGreaterThan(0);
+
+      // The reset before each test leaves nothing else live in this council.
+      expect(await svc.stopOnClosedCases(tx, ctx, NOW)).toBe(3);
+
+      for (const row of await rowsOf(sql`id IN (${task.id}::uuid, ${docs.id}::uuid, ${datedTask.id}::uuid)`)) {
+        expect(row.status).toBe('superseded');
+        expect(row.resolution_note).toBe(CLOSURE_NOTE);
+        // Dated when it really stopped, and by nobody: the system did it.
+        expect(new Date(row.satisfied_at!).toISOString()).toBe(NOW.toISOString());
+        expect(row.satisfied_by).toBeNull();
+      }
+      expect(await rowsOf(sql`id = ${dismissed.id}::uuid`)).toEqual(dismissedBefore);
+      expect(await rowsOf(sql`rti_request_id = ${rtiRequestId}::uuid`)).toEqual(rtiBefore);
+      expect((await svc.liveForCase(tx, ctx, stillOpen)).map((f) => f.id)).toEqual([openTask.id]);
+
+      // An invariant, not a one-off: run again, there is nothing left to stop. The sweep
+      // that follows it each night must not raise a "no next step" flag on either closed
+      // case, or the two would stop and raise it again every night.
+      await svc.sweepNoNextStep(tx, ctx, NOW);
+      expect(await svc.liveForCase(tx, ctx, closed)).toEqual([]);
+      expect(await svc.liveForCase(tx, ctx, dated)).toEqual([]);
+      expect(await svc.stopOnClosedCases(tx, ctx, NOW)).toBe(0);
     });
   });
 });

@@ -26,6 +26,12 @@ import { todayIn } from '../../common/working-days.js';
  * opens the ones the new state owns, and moves the case. The audit trigger appends to the
  * chain underneath. Either all of it lands or none of it does — a case cannot end up in a
  * state nobody is chasing.
+ *
+ * Closing is the one move that stops the whole chase, not just the stages its rule names:
+ * whichever step closes the case, every follow-up still live on it is stopped in the same
+ * transaction (FollowupService.stopForClosedCase), because a closed case is not followed
+ * up. That is done here, once, on the move into `closed`, so a closing step added later
+ * cannot forget it.
  */
 
 export class TransitionNotAllowedError extends ConflictError {
@@ -121,6 +127,10 @@ export interface ApplyEventResult {
   waitingOn: WaitingOn;
   milestones: Milestone[];
   followupsOpened: FollowupStage[];
+  /**
+   * Live follow-ups this step retired: the stages its rule supersedes, and, when it closed
+   * the case, every other one still live on it (all are `superseded`).
+   */
   followupsSuperseded: number;
   /** True when the engine also raised ALL_RESPONDENTS_RESOLVED in the same transaction. */
   cascaded: boolean;
@@ -218,10 +228,22 @@ export class CaseLifecycleService {
     }
 
     // ── Follow-ups ──────────────────────────────────────────────────────────
-    const superseded = await this.followups.supersede(tx, ctx, {
+    let superseded = await this.followups.supersede(tx, ctx, {
       caseFileId: input.caseFileId,
       stages: rule.supersedes ?? [],
     });
+
+    // Closing stops everything still live, whatever its stage - a dentist's reply chase, an
+    // "ex parte?" proposal, a task the officer set - after the rule's own list above. Keyed
+    // on the move into `closed`, not on the four closing events, so a closing step added
+    // later gets it without anyone remembering to. Dated by the step: a closure typed in
+    // for last month stops its reminders last month, as the Case history will print it.
+    if (target === 'closed' && current.state !== 'closed') {
+      superseded += await this.followups.stopForClosedCase(tx, ctx, {
+        caseFileId: input.caseFileId,
+        at: occurredAt,
+      });
+    }
 
     // "Which doctor has not replied?" is one of the four questions the dashboard exists
     // to answer, so a respondent-scoped follow-up carries the dentist's party id and
@@ -687,6 +709,9 @@ export class CaseLifecycleService {
    * was cancelled, it is flagged on Today straight away as having no next step, which is
    * the truth about it. The mail the cancellation sent back to the tray comes back too,
    * unless the officer has already put it somewhere else.
+   *
+   * A closed case that is restored gets no chase back: a closed case is not followed up,
+   * and the sweep passes closed cases by (see reopenAfterCancellation).
    */
   async restore(
     tx: Tx,

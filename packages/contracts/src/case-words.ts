@@ -348,6 +348,8 @@ export function reminderOutcomeWords(outcome: {
   day: string | null;
   note: string | null;
   stoppedByCancellation: boolean;
+  /** Stopped because the case was closed: superseded, with the closure's note and date. */
+  stoppedByClosure: boolean;
   proposalRaised: boolean;
 }): string {
   const on = outcome.day ? ` on ${formatDay(outcome.day)}` : '';
@@ -358,9 +360,12 @@ export function reminderOutcomeWords(outcome: {
       return outcome.stoppedByCancellation
         ? `stopped${on} when the case was cancelled`
         : `dismissed${on}${outcome.note ? `: ${outcome.note}` : ''}`;
-    // Superseded and escalated rows carry no date: those writes set the status only.
+    // A superseded row carries a date only when closing the case stopped it; the other
+    // supersede writes, and every escalation, set the status only.
     case 'superseded':
-      return 'no longer needed once the case moved on';
+      return outcome.stoppedByClosure
+        ? `stopped${on} because the case was closed`
+        : 'no longer needed once the case moved on';
     case 'escalated':
       return outcome.proposalRaised ? 'proposal raised for the officer' : 'chased again';
     case 'snoozed':

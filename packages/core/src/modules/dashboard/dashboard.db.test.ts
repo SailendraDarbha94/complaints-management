@@ -10,7 +10,7 @@ import { CorrespondenceService } from '../correspondence/correspondence.service.
 import { DocumentsService } from '../documents/documents.service.js';
 import { LocalStorage } from '../documents/storage.js';
 import { FollowupService, type EngineContext } from '../followups/followup.service.js';
-import type { QueueGroup, QueueItem, TodayQueue, Urgency } from '../followups/queue.service.js';
+import { QueueService, type QueueGroup, type QueueItem, type TodayQueue, type Urgency } from '../followups/queue.service.js';
 import { MailIntakeService } from '../mail/mail-intake.service.js';
 import { RtiService } from '../rti/rti.service.js';
 import { makeCaseFile, makeRespondent, seedCouncilAndOfficer } from '../../test-support/fixtures.js';
@@ -427,6 +427,27 @@ describe('the dashboard', () => {
     const many = await c.run((tx) => dashboard(tx, c.ctx, TODAY, crowded));
     expect(many.needsAttention.total).toBe(11);
     expect(many.needsAttention.items).toHaveLength(8);
+  });
+
+  it('takes a closed case off the follow-up tiles and "needs attention", through the queue', async () => {
+    // A closure before the fix left its reminders live. Closed by hand here to keep them so;
+    // the Dashboard copies the queue, so the queue's rule is what keeps them off it.
+    const c = await freshCouncil();
+    const { d, open } = await c.run(async (tx) => {
+      const open = await newCase(tx, c.ctx, RECEIVED);
+      const closed = await newCase(tx, c.ctx, RECEIVED);
+      await tx.execute(sql`UPDATE case_file SET state = 'closed', closed_at = '2026-10-01T05:00:00Z',
+                             closure_reason = 'withdrawn'
+                           WHERE id = ${closed.caseFileId}::uuid`);
+      expect(await followups.liveForCase(tx, c.ctx, closed.caseFileId)).not.toEqual([]);
+      const queue = await new QueueService().today(tx, c.ctx, TODAY);
+      return { d: await read(tx, c.ctx, queue), open };
+    });
+
+    // Both reminders are long overdue; only the open case's is counted or listed.
+    expect(d.tiles.overdue).toBe(1);
+    expect(d.needsAttention.total).toBe(1);
+    expect(d.needsAttention.items.map((i) => i.caseFileId)).toEqual([open.caseFileId]);
   });
 
   it('counts only its own council', async () => {

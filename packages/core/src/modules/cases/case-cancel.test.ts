@@ -721,6 +721,46 @@ describe('restoring', () => {
     });
   });
 
+  it('brings no chase back onto a closed case', async () => {
+    // A closed case is not followed up, so cancelling it and then restoring it must not put
+    // reminders back on Follow-ups for a finished case.
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await newCase(tx);
+      await lifecycle.apply(tx, ctx, {
+        caseFileId: c.caseFileId,
+        event: 'CLOSE',
+        reason: 'Withdrawn by the complainant',
+        closureReason: 'withdrawn',
+      });
+      await lifecycle.cancel(tx, ctx, { caseFileId: c.caseFileId, reason: REASON });
+      const out = await lifecycle.restore(tx, ctx, { caseFileId: c.caseFileId });
+
+      expect(out.followupsReopened).toBe(0);
+      expect(await followups.liveForCase(tx, ctx, c.caseFileId)).toEqual([]);
+      expect((await caseRow(tx, c.caseFileId)).state).toBe('closed');
+    });
+  });
+
+  it('brings nothing back onto a closed case even when the cancellation stopped a live reminder', async () => {
+    // A case closed before closing stopped everything still had a live reminder, which the
+    // cancellation then stopped. Restoring the case must not revive it: the case is closed.
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await newCase(tx);
+      await tx.execute(sql`UPDATE case_file SET state = 'closed', closed_at = '2026-09-10T06:00:00Z',
+                             closure_reason = 'withdrawn'
+                           WHERE id = ${c.caseFileId}::uuid`);
+      expect(await followups.liveForCase(tx, ctx, c.caseFileId)).not.toEqual([]);
+
+      const cancelled = await lifecycle.cancel(tx, ctx, { caseFileId: c.caseFileId, reason: REASON });
+      expect(cancelled.followupsCancelled).toBeGreaterThan(0);
+      const out = await lifecycle.restore(tx, ctx, { caseFileId: c.caseFileId });
+
+      expect(out.followupsReopened).toBe(0);
+      expect(await followups.liveForCase(tx, ctx, c.caseFileId)).toEqual([]);
+      expect(await queueCaseIds(tx)).not.toContain(c.caseFileId);
+    });
+  });
+
   it('refuses a case that is not cancelled', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const c = await newCase(tx);

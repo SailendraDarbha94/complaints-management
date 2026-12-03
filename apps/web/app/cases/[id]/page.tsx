@@ -81,10 +81,11 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   const cancelled = Boolean(c.deleted_at);
   // Nobody is waiting on a cancelled case, and it is on nobody's clock.
   const stopped = cancelled || c.state === 'closed';
+  // Closed as the services read it: the state, or a closing date that REOPEN has not cleared.
+  const closed = c.state === 'closed' || Boolean(c.closed_at);
   // A respondent's contact details are corrected from an open case only (the officer's
-  // decision, 2026-12-03); RespondentService.updateContact refuses the rest. Closed is read
-  // as the service reads it: the state, or a closing date that REOPEN has not cleared.
-  const contactEditable = !cancelled && c.state !== 'closed' && !c.closed_at;
+  // decision, 2026-12-03); RespondentService.updateContact refuses the rest.
+  const contactEditable = !cancelled && !closed;
   // The complaint as it was received: the first mail on the case that is not a copy of one
   // of the Council's own letters. A case opened by hand from a paper letter may have a copy
   // of the Council's reply as its only mail, and that is not the complaint.
@@ -209,11 +210,14 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           <Section title="What happens next">
             {data.followups.length === 0 ? (
               <p className="muted">
-                {/* Cancelling stops every follow-up, and the sweep passes cancelled cases
-                    by - so for one of those, "the sweep will flag it" would be untrue. */}
+                {/* Cancelling and closing both stop every follow-up, and the sweep passes
+                    cancelled and closed cases by - so for either, "the sweep will flag it"
+                    would be untrue. Cancelled first: a closed case can be cancelled too. */}
                 {cancelled
                   ? 'Nothing is scheduled. A cancelled case is not followed up.'
-                  : 'Nothing is scheduled against this case. The nightly sweep will flag it.'}
+                  : closed
+                    ? 'Nothing is scheduled. A closed case is not followed up.'
+                    : 'Nothing is scheduled against this case. The nightly sweep will flag it.'}
               </p>
             ) : (
               <ul className="plain">

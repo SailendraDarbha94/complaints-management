@@ -139,9 +139,14 @@ export class QueueService {
       WHERE f.council_id = ${ctx.councilId}::uuid
         AND f.status IN ('open', 'snoozed')
         -- A case on hold is suppressed, not chased: sub judice, or a party indisposed.
-        -- A case cancelled as opened in error is not a case at all. Cancelling stops its
-        -- follow-ups too, so this is the second line of defence, not the first.
-        AND (c.id IS NULL OR (c.on_hold = false AND c.deleted_at IS NULL))
+        -- A case cancelled as opened in error is not a case at all, and a closed case is
+        -- finished: closed is the state or a closing date, as it is read everywhere.
+        -- Cancelling and closing both stop the case's follow-ups, and the nightly job
+        -- stops any an older closure left behind, so this is the second line of defence,
+        -- not the first. This one query feeds Follow-ups, the Dashboard and the morning
+        -- email, so all three leave such a case out together.
+        AND (c.id IS NULL OR (c.on_hold = false AND c.deleted_at IS NULL
+                              AND c.state <> 'closed' AND c.closed_at IS NULL))
         -- A closed RTI file is finished. There is no on_hold for one: nothing suspends a
         -- statutory period, and pretending otherwise is how the thirty days is missed.
         AND (r.id IS NULL OR r.closed_at IS NULL)

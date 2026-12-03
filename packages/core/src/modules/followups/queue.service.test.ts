@@ -196,6 +196,55 @@ describe('the Today queue', () => {
     });
   });
 
+  it('leaves out a closed case, even with a live row left on it, by its state or its closing date', async () => {
+    // Defence in depth: closing stops a case's follow-ups, and the nightly job stops what
+    // older closures left. But this one query feeds Follow-ups, the Dashboard and the
+    // morning email, so a row that slipped through must not reach any of them. The cases
+    // are closed by hand here, leaving their rows live, as a closure before the fix did.
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const open = await intake.create(tx, ctx, {
+        summary: 'Still open, still chased',
+        receivedAt: RECEIVED,
+        complainant: { fullName: 'Sri Test Open' },
+      });
+      const closed = await intake.create(tx, ctx, {
+        summary: 'Closed with a reminder left live',
+        receivedAt: RECEIVED,
+        complainant: { fullName: 'Sri Test Closed' },
+      });
+      const dated = await intake.create(tx, ctx, {
+        summary: 'A closing date on an open-looking state',
+        receivedAt: RECEIVED,
+        complainant: { fullName: 'Sri Test Dated' },
+      });
+      const ids = (q: Awaited<ReturnType<typeof queue.today>>) =>
+        q.byUrgency.flatMap((g) => g.items).map((i) => i.caseFileId);
+
+      const before = await queue.today(tx, ctx, '2026-09-10');
+      expect(ids(before)).toEqual(expect.arrayContaining([open.caseFileId, closed.caseFileId, dated.caseFileId]));
+
+      await tx.execute(sql`UPDATE case_file SET state = 'closed', closed_at = '2026-09-05T06:00:00Z',
+                             closure_reason = 'withdrawn'
+                           WHERE id = ${closed.caseFileId}::uuid`);
+      await tx.execute(sql`UPDATE case_file SET closed_at = '2026-09-05T06:00:00Z'
+                           WHERE id = ${dated.caseFileId}::uuid`);
+      // Still live in the table: only the queue stands between them and the officer.
+      const leftLive =
+        (await followups.liveForCase(tx, ctx, closed.caseFileId)).length +
+        (await followups.liveForCase(tx, ctx, dated.caseFileId)).length;
+      expect(leftLive).toBeGreaterThanOrEqual(2);
+
+      const after = await queue.today(tx, ctx, '2026-09-10');
+      expect(ids(after)).toContain(open.caseFileId);
+      expect(ids(after)).not.toContain(closed.caseFileId);
+      expect(ids(after)).not.toContain(dated.caseFileId);
+      expect(after.byWaitingOn.flatMap((g) => g.items).map((i) => i.caseFileId)).not.toContain(closed.caseFileId);
+      // The counts drop with the rows: the summary is what the Dashboard tiles and the
+      // email's subject line are built from.
+      expect(after.summary.total).toBe(before.summary.total - leftLive);
+    });
+  });
+
   it('reports how long the case itself has been quiet, not just the timer', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const c = await intake.create(tx, ctx, {

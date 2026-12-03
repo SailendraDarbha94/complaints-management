@@ -135,6 +135,23 @@ describe('sending', () => {
     });
   });
 
+  it('leaves out a closed case, even one a reminder was left live on', async () => {
+    // Closed by hand, keeping its overdue reminder live, as a closure before the fix did.
+    // The digest is built from the Follow-ups queue, so the queue's rule carries over.
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await overdueCase(tx, 'Closed, reminder left live');
+      await tx.execute(sql`UPDATE case_file SET state = 'closed', closed_at = '2026-09-05T06:00:00Z',
+                             closure_reason = 'withdrawn'
+                           WHERE id = ${c.caseFileId}::uuid`);
+      expect(await followups.liveForCase(tx, ctx, c.caseFileId)).not.toEqual([]);
+
+      const result = await digest.sendDaily(tx, ctx, WORKING_DAY);
+      expect(result.sent).toBe(1);
+      expect(mailer.sent[0]!.subject).toMatch(/Nothing needs you today/);
+      expect(mailer.sent[0]!.text).not.toContain(c.caseNumber);
+    });
+  });
+
   it('does not send twice for the same day', async () => {
     await withCouncil({ councilId, userId: officerId }, async (tx) => {
       await overdueCase(tx, 'Retry probe');

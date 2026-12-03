@@ -12,6 +12,7 @@ import {
 } from '@ksdc/contracts';
 import { buildCaseHistory, confidentialScrub, forCopy, isFilenameTitle, type HistorySources } from './case-history.js';
 import { CANCEL_EVENT, CANCELLATION_NOTE_PREFIX, RESTORE_EVENT } from './case-lifecycle.service.js';
+import { CLOSURE_NOTE } from '../followups/followup.service.js';
 
 /**
  * The Case history, built from hand-made rows - no database. What is held here is the
@@ -1129,6 +1130,24 @@ describe('reminders', () => {
     const r = build(s).reminders.map((x) => x.text);
     expect(r[0]).toBe('Reminder: Ring the complainant, due 1 Apr 2026 - dismissed on 5 Apr 2026: Spoke to her; not needed');
     expect(r[1]).toBe('Reminder: Dr Prasad to send an explanation, due 2 Apr 2026 - stopped on 6 Apr 2026 when the case was cancelled');
+  });
+
+  it('says a reminder was stopped because the case was closed, on the closure\'s day', () => {
+    const s = base({ state: 'closed', closedAt: on('2026-05-02'), closureReason: 'withdrawn' });
+    s.followups.push(
+      reminder('Dr Prasad to send an explanation', '2026-04-02', {
+        status: 'superseded',
+        satisfiedAt: on('2026-05-02'),
+        resolutionNote: CLOSURE_NOTE,
+      }),
+      // A stage the step's own rule retired is still "no longer needed", undated.
+      reminder('Send the order to the parties', '2026-04-20', { status: 'superseded' }),
+    );
+    const r = build(s).reminders.map((x) => x.text);
+    expect(r).toEqual([
+      'Reminder: Dr Prasad to send an explanation, due 2 Apr 2026 - stopped on 2 May 2026 because the case was closed',
+      'Reminder: Send the order to the parties, due 20 Apr 2026 - no longer needed once the case moved on',
+    ]);
   });
 
   it('collapses an escalation chain into one line, and hides superseded "no next step" flags', () => {

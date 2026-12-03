@@ -76,6 +76,21 @@ describe('the transition table', () => {
     }
   });
 
+  it('opens no follow-up on any step that closes a case', () => {
+    // A closed case is not followed up: closing stops every live follow-up on it
+    // (CaseLifecycleService.apply), Follow-ups and the tick pass closed cases by, and the
+    // nightly job stops anything left live on one. A follow-up opened by a closing step
+    // would be stopped by that same job, or sit on a finished case nobody is shown. If a
+    // future stage genuinely must outlive closure, change the queue, the tick and those
+    // stop rules on purpose - do not let it in through this table by accident.
+    const closers = TRANSITIONS.filter((t) => t.to === 'closed');
+    // CLOSE, DESPATCH_ORDER, REPORT_SETTLEMENT and MARK_COMPLAINANT_UNRESPONSIVE today.
+    expect(closers.length).toBeGreaterThanOrEqual(4);
+    for (const t of closers) {
+      expect(t.opens ?? [], `${t.event} opens a follow-up on a closed case`).toEqual([]);
+    }
+  });
+
   it('allows a closed case to be reopened, and nothing else', () => {
     const events = availableEvents('closed').map((t) => t.event);
     expect(events).toEqual(['REOPEN']);
