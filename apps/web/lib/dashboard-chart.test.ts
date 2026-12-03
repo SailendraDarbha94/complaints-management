@@ -172,15 +172,26 @@ describe('niceTicks', () => {
   it.each([
     [0, [0, 1, 2, 3, 4]],
     [1, [0, 1, 2, 3, 4]],
-    [4, [0, 1, 2, 3, 4]],
+    [3, [0, 1, 2, 3, 4]],
+    [4, [0, 2, 4, 6]],
     [5, [0, 2, 4, 6]],
-    [8, [0, 2, 4, 6, 8]],
-    [9, [0, 5, 10]],
-    [20, [0, 5, 10, 15, 20]],
+    [8, [0, 5, 10]],
+    [9, [0, 5, 10, 15]],
+    [14, [0, 5, 10, 15, 20]],
+    [17, [0, 5, 10, 15, 20]],
+    [18, [0, 10, 20, 30]],
+    [20, [0, 10, 20, 30]],
     [21, [0, 10, 20, 30]],
-    [57, [0, 20, 40, 60]],
+    [57, [0, 20, 40, 60, 80]],
   ])('niceTicks(%i) is %j', (max, expected) => {
     expect(niceTicks(max)).toEqual(expected);
+  });
+
+  it('leaves headroom over the tallest column: at most 85% of the top tick, for 1 to 200', () => {
+    for (let max = 1; max <= 200; max++) {
+      const top = niceTicks(max).at(-1)!;
+      expect(max * 20, `max ${max}, top ${top}`).toBeLessThanOrEqual(top * 17);
+    }
   });
 
   it('is whole steps, at most five ticks, covers the max and tops at 4 or more, for 0 to 57', () => {
@@ -227,16 +238,18 @@ describe('monthChart', () => {
   const chart = monthChart(months(counts));
 
   it('scales to the top tick, centres each column in its band, and draws no zero month', () => {
-    expect(chart.top).toBe(10);
-    expect(chart.bars[4]!.topPct).toBe(90);
+    // The tallest month is 9: a top of 10 would put it at 90%, with no room for its value.
+    expect(chart.top).toBe(15);
+    expect(chart.bars[4]!.topPct).toBe(60);
     expect(chart.bars[0]!.leftPct).toBe(4.17);
     expect(chart.bars[11]!.leftPct).toBe(95.83);
     expect(chart.bars[6]!.d).toBeNull();
-    expect(chart.bars[0]!.d).toBe(barPath(13, BARS.bar, 72));
+    expect(chart.bars[0]!.d).toBe(barPath(13, BARS.bar, 48));
     expect(chart.ticks.map((t) => [t.value, t.y, t.bottomPct])).toEqual([
       [0, 240, 0],
-      [5, 120, 50],
-      [10, 0, 100],
+      [5, 160, 33.33],
+      [10, 80, 66.67],
+      [15, 0, 100],
     ]);
   });
 

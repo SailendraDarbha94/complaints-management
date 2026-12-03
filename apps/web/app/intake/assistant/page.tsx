@@ -135,20 +135,20 @@ export default async function AssistantReportPage({
         <>
           <div className="summary">
             <div className="cell">
-              <span className="v">{made}</span>
               <span className="k">Suggestions</span>
+              <span className="v">{made}</span>
             </div>
             <div className="cell">
-              <span className="v v-decision">{rate(agreed, disagreed)}</span>
               <span className="k">You agreed</span>
+              <span className="v v-decision">{rate(agreed, disagreed)}</span>
             </div>
             <div className="cell">
-              <span className="v">{formatUsd(report.costUsd)}</span>
               <span className="k">Cost this month</span>
+              <span className="v">{formatUsd(report.costUsd)}</span>
             </div>
             <div className="cell">
-              <span className="v">{rupeesFromUsd(report.costUsd)}</span>
               <span className="k">In rupees, roughly</span>
+              <span className="v">{rupeesFromUsd(report.costUsd)}</span>
             </div>
           </div>
 

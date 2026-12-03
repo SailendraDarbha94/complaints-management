@@ -227,9 +227,14 @@ const STEPS = [1, 2, 5];
 /**
  * Whole-number y ticks from 0: the smallest step from 1, 2, 5, 10, 20, 50, ... that covers
  * `max` in at most four steps (five ticks), with the top tick at least 4.
+ *
+ * The tallest column reaches at most 85% of the top tick (17/20, in whole numbers so no
+ * rounding slips in), leaving room inside the plot for its value above it: at 14 under a
+ * top of 15 the "14" sat on the top gridline, worst on a phone, where the plot is about
+ * 105 px tall.
  */
 export function niceTicks(max: number): number[] {
-  const need = Math.max(4, Math.ceil(max));
+  const need = Math.max(4, Math.ceil((Math.ceil(max) * 20) / 17));
   for (let mag = 1; ; mag *= 10) {
     for (const s of STEPS) {
       const step = s * mag;

@@ -218,10 +218,14 @@ describe('crumbs and segmented controls', () => {
     const html = render(await TrayPage({ searchParams: Promise.resolve({ status: 'filed' }) }));
     const bars = crumbBars(html);
     expect(bars).toHaveLength(1);
-    expect(bars[0]).toMatch(/^<nav class="crumbs tabs">/);
-    expect(bars[0]).toContain('href="/intake"');
-    expect(bars[0]).toContain('<a href="/intake?status=filed" class="here">Filed</a>');
-    expect(bars[0]).toContain('href="/intake?status=dismissed"');
+    // A named control, and the tray on screen is said, not only drawn raised.
+    expect(bars[0]).toMatch(/^<nav class="crumbs tabs" aria-label="Which mail">/);
+    expect(bars[0]).toContain('<a href="/intake">Waiting</a>');
+    expect(bars[0]).toContain(
+      '<a href="/intake?status=filed" class="here" aria-current="page">Filed</a>',
+    );
+    expect(bars[0]).toContain('<a href="/intake?status=dismissed">Set aside</a>');
+    expect(bars[0]!.match(/aria-current/g)).toHaveLength(1);
     expect(html).not.toContain('/today');
   });
 
@@ -346,6 +350,52 @@ describe('red means a party is overdue, nothing else', () => {
   });
 });
 
+describe('review fixes: phones, screen readers and small targets', () => {
+  it('marks each RTI cell for the phone rows: the number, the date received, the applicant, the Due', async () => {
+    st.rtis = {
+      requests: [
+        { ...rti({ id: 'q1', rti_no: 'RTI/2026-27/0001' }), clock: clock({ daysRemaining: -14 }) },
+      ],
+    };
+    const RtiPage = (await import('@/app/rti/page')).default;
+    const html = render(await RtiPage());
+    expect(html).toContain(
+      '<td class="list-title"><a href="/rti/q1" class="case-link">RTI/2026-27/0001</a>',
+    );
+    expect(html).toContain('<td class="mono list-aside" data-label="Received">20 Nov 26</td>');
+    expect(html).toContain('<td class="list-who">Test Applicant A</td>');
+    expect(html).toContain(
+      '<td class="num list-end" data-label="Due"><span class="rti-days late">14d over</span>',
+    );
+  });
+
+  it('never cuts the register case number, so a cancelled row keeps its chip', async () => {
+    st.register = {
+      rows: [
+        {
+          case_file_id: 'c1',
+          'Sl. No.': 44,
+          'Case No.': 'KSDC/COMP/2026-27/0044',
+          Status: 'Cancelled',
+        },
+      ],
+    };
+    const RegisterPage = (await import('@/app/register/page')).default;
+    const html = render(await RegisterPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toMatch(
+      /<td class="case-no"><a href="\/cases\/c1" class="case-link"><s>KSDC\/COMP\/2026-27\/0044<\/s><\/a><span class="chip chip-cancelled"/,
+    );
+  });
+
+  it('puts each mail assistant tile’s label before its number, as the Dashboard does', async () => {
+    const ReportPage = (await import('@/app/intake/assistant/page')).default;
+    const html = render(await ReportPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('<span class="k">Suggestions</span><span class="v">2</span>');
+    expect(html).toContain('<span class="k">You agreed</span><span class="v v-decision">');
+    expect(html).not.toMatch(/<span class="v[^"]*">[^<]*<\/span><span class="k">/);
+  });
+});
+
 describe('screens.css, second half', () => {
   const css = readFileSync(join(process.cwd(), 'app', 'screens.css'), 'utf8').replace(
     /\/\*[\s\S]*?\*\//g,
@@ -361,7 +411,10 @@ describe('screens.css, second half', () => {
     const media = [...css.matchAll(/@media\s*([^{]+)\{/g)].map((m) => (m[1] ?? '').trim());
     // `screen` is the Case history's on-screen block (step 9), not a breakpoint.
     for (const q of media) expect(['(forced-colors: active)', 'screen']).toContain(q);
-    expect(css).toMatch(/@container app \(max-width: 760px\) \{\s*\.intake-head-actions/);
+    // Left-aligned once the header has wrapped (under 900 px of content area), not at 760.
+    expect(css).toMatch(
+      /@container app \(max-width: 899px\) \{\s*\.intake-head-actions \{\s*align-items: flex-start;/,
+    );
   });
 
   it('draws the segmented control and hides the slashes between its segments', () => {
@@ -386,6 +439,24 @@ describe('screens.css, second half', () => {
       for (const { body } of own(sel)) expect(body, sel).not.toMatch(/--seal/);
     }
     expect(own('.rti-defects')[0]?.body).toMatch(/var\(--amber-soft\)/);
+  });
+
+  it('gives the tray card’s disclosures a 44 px target and its quoted words the body weight', () => {
+    expect(own('.suggest-why summary')[0]?.body).toMatch(/padding: 7px 0;/);
+    expect(own('.suggest-why summary')[0]?.body).toMatch(/line-height: var\(--lh-subhead\);/);
+    expect(own('.suggest-why summary::after')[0]?.body).toMatch(/inset: -6px -4px;/);
+    expect(own('.row .t .action-why')[0]?.body).toMatch(/font-weight: 400;/);
+  });
+
+  it('exempts the register’s case-number cell from the ellipsis', () => {
+    expect(own('.register-table td.case-no')[0]?.body).toMatch(
+      /max-width: none;\s*overflow: visible;/,
+    );
+  });
+
+  it('gives the notice page’s inline Log out a 44 px target', () => {
+    const globals = readFileSync(join(process.cwd(), 'app', 'globals.css'), 'utf8');
+    expect(globals).toMatch(/\.whoami \.link-button\.inline::after \{\s*inset: -13px -6px;\s*\}/);
   });
 
   it('keeps no uppercase micro-labels, dotted rules, coloured side bars or monospace numbers', () => {

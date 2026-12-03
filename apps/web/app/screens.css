@@ -186,14 +186,23 @@
   }
 }
 
+/* A grid, so the facts stay in columns when they take two rows: four across, two by two on
+   a narrow content area (a wrapping row left "Sl. No." out of line with "Waiting on"). */
 .case-status {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
   gap: 12px 32px;
   margin: 20px 0 0;
 }
 .case-status > div {
   min-width: 96px;
+}
+@container app (max-width: 599px) {
+  .case-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
 }
 .case-status dt {
   margin-bottom: 2px;
@@ -506,25 +515,117 @@ a.meta {
   background: var(--fill-hover);
 }
 /* A table that is the whole card (Cases, the Archive): its outer columns line up with the
-   card's title. */
-.panel > .table-scroll .inner-table :is(th, td):first-child {
+   card's title. (:where keeps the card out of the weight, so the phone's rows below win.) */
+:where(.panel > .table-scroll) .inner-table :is(th, td):first-child {
   padding-left: 20px;
 }
-.panel > .table-scroll .inner-table :is(th, td):last-child {
+:where(.panel > .table-scroll) .inner-table :is(th, td):last-child {
   padding-right: 20px;
 }
 /*
- * On a narrow content area a list that is the whole card (Cases, the Archive, RTI) scrolls
- * sideways inside its card rather than crushing every column to a word a line: each cell
- * keeps to one line, except the grievance, which wraps at a readable width.
+ * On a narrow content area a list that is the whole card (Cases, the Archive, RTI) becomes
+ * stacked rows, as Follow-ups' rows are, rather than a table scrolling sideways with the
+ * column that decides two screens to the right. The number (.list-title) is the title, with
+ * its chips under it; the column that decides (.list-end: Days, Closed, Due) sits at its
+ * right under its own heading; who it is (.list-who) and the Sl. or the date received
+ * (.list-aside) share the line under the number; every other cell is a 13 px line that wraps
+ * at the card's width. The headings stay in the markup for screen readers; a cell whose
+ * heading is not plain from its words carries it as data-label.
  */
 @container app (max-width: 599px) {
-  .panel > .table-scroll > .inner-table :is(th, td) {
+  .panel > .table-scroll > .inner-table,
+  .panel > .table-scroll > .inner-table > tbody {
+    display: block;
+  }
+  .panel > .table-scroll > .inner-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: nowrap;
   }
-  .panel > .table-scroll > .inner-table .grievance {
+  .panel > .table-scroll > .inner-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 2px 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .panel > .table-scroll > .inner-table tbody tr:last-child {
+    border-bottom: none;
+  }
+  .panel > .table-scroll > .inner-table tbody tr:hover {
+    background: var(--fill-hover);
+  }
+  .panel > .table-scroll > .inner-table td {
+    display: block;
+    flex: 1 0 100%;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: none;
+    background: none;
+    text-align: left;
     white-space: normal;
-    min-width: 16em;
+    font-size: var(--fs-subhead);
+    line-height: var(--lh-subhead);
+    color: var(--ink-2);
+  }
+  .panel > .table-scroll > .inner-table td.list-title {
+    order: -5;
+    flex: 1 1 0;
+    min-width: auto;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--ink);
+  }
+  .panel > .table-scroll > .inner-table td.list-end {
+    order: -4;
+    flex: 0 0 auto;
+    margin-left: auto;
+    text-align: right;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  /* The end of the title's line: what follows starts a line of its own. */
+  .panel > .table-scroll > .inner-table tr::before {
+    content: '';
+    order: -3;
+    flex: 0 0 100%;
+  }
+  /* "Sl. 41 · Test Complainant A": the short one first, the name taking the rest. */
+  .panel > .table-scroll > .inner-table td.list-aside {
+    order: -2;
+    flex: 0 0 auto;
+    margin-right: -7px; /* the row's 12 px gap, less: a word space after the dot */
+  }
+  .panel > .table-scroll > .inner-table td.list-aside::after {
+    content: ' ·';
+  }
+  .panel > .table-scroll > .inner-table td.list-who {
+    order: -1;
+    flex: 1 1 0;
+  }
+  .panel > .table-scroll > .inner-table td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--ink-3);
+  }
+  .panel > .table-scroll > .inner-table td.list-end[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--fs-footnote);
+    line-height: var(--lh-footnote);
+  }
+  /* "Waiting on a dentist · Awaiting the dentist" on one line, not two. */
+  .panel > .table-scroll > .inner-table td:not(.list-end) > .meta {
+    display: inline;
+  }
+  .panel > .table-scroll > .inner-table td:not(.list-end) > .meta::before {
+    content: ' · ';
   }
   /* A table inside a card's body (the letters, the papers, the assistant's counts): the
      first column names the row, so it keeps room for a few words a line; the rest scroll. */
@@ -1162,6 +1263,12 @@ button.link-like:disabled {
   max-width: 34ch;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The case number is never cut: a cancelled row's "cancelled" chip follows it, and an
+   ellipsis there hid the chip (and the reason it carries on hover). */
+.register-table td.case-no {
+  max-width: none;
+  overflow: visible;
 }
 .register-table :is(th, td):first-child {
   padding-left: 20px;
@@ -2074,10 +2181,11 @@ button.link-like:disabled {
   font-size: var(--fs-body);
   line-height: var(--lh-body);
 }
+/* 32 px to look at (7 + 18 + 7), and the clear ::after makes it 44 px to press. */
 .suggest-why summary {
   position: relative;
   width: fit-content;
-  padding: 4px 0;
+  padding: 7px 0;
   cursor: pointer;
   font-size: var(--fs-subhead);
   line-height: var(--lh-subhead);
@@ -2215,15 +2323,25 @@ button.link-like:disabled {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* The email's own words and the notes under it are body text, not the title's weight
+   (.row .t is 500 for Follow-ups' titles). */
+.row .t .action-why {
+  font-weight: 400;
+}
 
-/* The Inward mail header: "Check for new mail", with the way to the assistant under it. */
+/* The Inward mail header: "Check for new mail", with the way to the assistant under it,
+   both at the right beside the title. The header wraps somewhere between 776 and 852 px of
+   content area (the description is 68ch), putting them under the description; from 899 px
+   down they line up at their left, so wrapped they sit under the description's edge, not
+   ragged (a 760 px query left a 768 px tablet ragged), and just before it they stand left-
+   aligned in their column at the right. */
 .intake-head-actions {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
 }
-@container app (max-width: 760px) {
+@container app (max-width: 899px) {
   .intake-head-actions {
     align-items: flex-start;
   }

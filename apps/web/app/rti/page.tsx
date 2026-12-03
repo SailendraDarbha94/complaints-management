@@ -109,20 +109,22 @@ function Table({ title, rows, answered }: { title: string; rows: Row[]; answered
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td>
+                <td className="list-title">
                   <PendingLink className="case-link" href={`/rti/${r.id}`}>
                     {r.rti_no}
                   </PendingLink>
                   {r.life_or_liberty && <span className="chip chip-urgent">48 hours</span>}
                 </td>
-                <td className="mono">{shortDate(r.received_on)}</td>
-                <td>{r.applicant_name}</td>
+                <td className="mono list-aside" data-label="Received">
+                  {shortDate(r.received_on)}
+                </td>
+                <td className="list-who">{r.applicant_name}</td>
                 <td className="grievance">{truncate(r.request_text, 70)}</td>
                 <td>
                   {label(RTI_STATE_LABEL, r.state)}
                   <span className="meta">{label(RTI_CHANNEL_LABEL, r.received_via)}</span>
                 </td>
-                <td className="num">
+                <td className="num list-end" data-label={answered ? 'Days taken' : 'Due'}>
                   {answered ? (
                     <span className="mono">{daysTaken(r)}</span>
                   ) : (

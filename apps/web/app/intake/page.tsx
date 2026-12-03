@@ -64,16 +64,29 @@ export default async function TrayPage({
         </div>
       </header>
 
-      <nav className="crumbs tabs">
-        <PendingLink href="/intake" className={status === 'unfiled' ? 'here' : undefined}>
+      {/* A segmented control: the tray on screen is said in words to a screen reader too. */}
+      <nav className="crumbs tabs" aria-label="Which mail">
+        <PendingLink
+          href="/intake"
+          className={status === 'unfiled' ? 'here' : undefined}
+          aria-current={status === 'unfiled' ? 'page' : undefined}
+        >
           Waiting
         </PendingLink>
         <span aria-hidden="true">/</span>
-        <PendingLink href="/intake?status=filed" className={status === 'filed' ? 'here' : undefined}>
+        <PendingLink
+          href="/intake?status=filed"
+          className={status === 'filed' ? 'here' : undefined}
+          aria-current={status === 'filed' ? 'page' : undefined}
+        >
           Filed
         </PendingLink>
         <span aria-hidden="true">/</span>
-        <PendingLink href="/intake?status=dismissed" className={status === 'dismissed' ? 'here' : undefined}>
+        <PendingLink
+          href="/intake?status=dismissed"
+          className={status === 'dismissed' ? 'here' : undefined}
+          aria-current={status === 'dismissed' ? 'page' : undefined}
+        >
           Set aside
         </PendingLink>
       </nav>

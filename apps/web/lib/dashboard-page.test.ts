@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement as h, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -269,5 +271,31 @@ describe('when something fails', () => {
     const { ApiError } = await import('@/lib/api');
     api.dashboardError = new ApiError(401, 'Not signed in');
     await expect(render()).rejects.toMatchObject({ digest: expect.stringContaining('/signin') });
+  });
+});
+
+describe('dashboard.css', () => {
+  const css = readFileSync(join(process.cwd(), 'app', 'dashboard.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  );
+  const body = (sel: string) =>
+    [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => (m[1] ?? '').trim() === sel)?.[2] ?? '';
+
+  it('lines a folded slice’s part counts up with the counts above them', () => {
+    // The share column in px from the body size: 3.25em would be narrower at the parts' 13 px.
+    expect(body('.dash .legend-row')).toMatch(
+      /grid-template-columns: 10px minmax\(0, 1fr\) auto calc\(var\(--fs-body\) \* 3\.25\);/,
+    );
+    expect(body('.dash .legend-part')).not.toMatch(/grid-template-columns/);
+  });
+
+  it('sets a bar’s value on the card’s colour, so a gridline passes under it', () => {
+    expect(body('.dash .bar-value')).toMatch(/background: var\(--surface\);/);
+  });
+
+  it('lets an empty chart fill its card, so two empty cards stand level', () => {
+    expect(body('.dash .chart-card')).toMatch(/display: flex;\s*flex-direction: column;/);
+    expect(body('.dash .chart-empty')).toMatch(/flex: 1;\s*min-height: 128px;/);
   });
 });

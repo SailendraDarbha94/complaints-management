@@ -262,6 +262,36 @@ describe('screens.css', () => {
     expect(css).not.toMatch(/@media \((min|max)-width: 9[34]9?px\)/);
   });
 
+  it('turns a whole-card list into stacked rows on a phone, not a table scrolling sideways', () => {
+    const narrow = /@container app \(max-width: 599px\) \{([\s\S]*?)\n\}/g;
+    const blocks = [...css.matchAll(narrow)].map((m) => m[1] ?? '').join('\n');
+    /** The declarations of `.panel > .table-scroll > .inner-table<rest>` in those blocks. */
+    const rule = (rest: string) =>
+      [...blocks.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+        .find((m) => (m[1] ?? '').trim() === `.panel > .table-scroll > .inner-table${rest}`)?.[2]
+        ?.replace(/\s+/g, ' ')
+        .trim();
+    expect(rule(' tr')).toMatch(/^display: flex;/);
+    expect(rule(' > thead')).toMatch(/^position: absolute;/);
+    expect(rule(' td.list-title')).toMatch(/^order: -5;/);
+    expect(rule(' td.list-end')).toMatch(/^order: -4;.*text-align: right;/);
+    // The title's line ends there: the rest start lines of their own.
+    expect(rule(' tr::before')).toMatch(/order: -3; flex: 0 0 100%;/);
+    expect(rule(' td[data-label]::before')).toMatch(/^content: attr\(data-label\) ' ';/);
+    // No cell is held to one line, and the grievance wraps at the card's width.
+    expect(rule(' .grievance')).toBeUndefined();
+    expect(rule(' :is(th, td)')).toBeUndefined();
+    expect(rule(' td')).toMatch(/white-space: normal;/);
+  });
+
+  it('keeps the case page’s four facts in columns: four across, two by two on a phone', () => {
+    const own = rules.filter((r) => r.sel === '.case-status');
+    expect(own[0]?.body).toMatch(/display: grid;\s*grid-template-columns: repeat\(4, auto\);/);
+    expect(css).toMatch(
+      /@container app \(max-width: 599px\) \{\s*\.case-status \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
+    );
+  });
+
   it('holds an opened letter to the width of its own scroll box', () => {
     expect(css).toMatch(
       /\.table-scroll:has\(> \.letters-table\) \{\s*container-type: inline-size;\s*\}/,

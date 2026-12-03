@@ -172,7 +172,7 @@ Why the reply tile is worded by notice, not "Awaiting a dentist's reply" as the 
   - the name (15 px, ink),
   - the count, right-aligned with tabular figures,
   - the share in tertiary grey, such as "31%". Shares use largest-remainder rounding so they add up to 100.
-  - Under "Committee and after", indented sub-lines (13 px, secondary) for each non-zero part: "Ready for the committee 2", "Order to dispatch 1", and "Awaiting GDCRI N" when present.
+  - Under "Committee and after", indented sub-lines (13 px, secondary) for each non-zero part: "Ready for the committee 2", "Order to dispatch 1", and "Awaiting GDCRI N" when present. As built (review fixes): the share column is `calc(var(--fs-body) * 3.25)`, not `3.25em`, so a part's 13 px count lines up with the 15 px counts above it.
 - **Tooltip** (hover, or keyboard focus with arrow keys; see 1.2.1): the value first, strong: "4 cases · 31%". Then the stage name, secondary. The folded slice lists its parts.
 - **Table view:**
   - Columns: Stage | Cases | Share.
@@ -192,17 +192,17 @@ Why the reply tile is worded by notice, not "Awaiting a dentist's reply" as the 
   - 12 equal bands of 50 units. Each bar is centred, 24 units wide (48% of a band), in `--chart-bar`, with a 4-unit rounded top and a square bottom, growing from the baseline. A zero month draws no bar.
   - Every label is an HTML element positioned with percentages computed on the server from the same scale (`left: (i + 0.5) / 12 × 100%`; `bottom: value / top × 100%`), so it stays aligned with its mark at any width while rendering at its real CSS size.
 - **Y axis:**
-  - Whole numbers only. `niceTicks(max)` chooses a step from 1, 2, 5, 10, 20, 50 and so on, so there are at most 5 ticks. The top tick is at least 4.
+  - Whole numbers only. `niceTicks(max)` chooses a step from 1, 2, 5, 10, 20, 50 and so on, so there are at most 5 ticks. The top tick is at least 4. As built (review fixes): the tallest month reaches at most 85% of the top tick (`20 × max ≤ 17 × top`, whole numbers), so its value label has room inside the plot; 14 now tops at 20, not 15.
   - Labels are HTML, 11 px, tertiary, tabular figures, right-aligned in the y-label column.
   - Hairline gridlines in `--rule-soft`, a baseline in `--rule`, all solid.
 - **X labels:** HTML, "Jan", "Feb", … (12 px, tertiary). The first bar and every January carry the year on a second line ("Dec / 2025"). When the `chart` container is under 480 px, every other month label is hidden (`visibility: hidden`, so the row keeps its rhythm), but the first month, every January and the current month always show.
-- **Direct labels:** HTML, 12 px, the value above the cap of the tallest month (the first one, if tied) and of the current month. Nowhere else.
+- **Direct labels:** HTML, 12 px, the value above the cap of the tallest month (the first one, if tied) and of the current month. Nowhere else. As built (review fixes): each sits on a small `--surface` pad, so a gridline it crosses passes under the figure.
 - **Tooltip:** "4 cases" (strong), then "November 2026" (secondary). The current month reads "December 2026, so far". The hovered bar lightens to 85% opacity.
 - **Table view:**
   - Columns: Month | Cases received.
   - The 12 rows, with the current month labelled "December 2026 (so far)".
   - Then a "Total" row.
-- **Empty** (all twelve zero): no plot. Show "No cases received in the last 12 months."
+- **Empty** (all twelve zero): no plot. Show "No cases received in the last 12 months." As built (review fixes): a chart card is a flex column and an empty chart's box fills it (`flex: 1`, at least 128 px, centred), so two empty cards side by side stand level.
 - **Accessible name:** "Cases received each month, January 2026 to December 2026: …".
 
 **G. Error state.** Any failure other than 401 shows an error card. Whether the sidebar is around it depends on which call failed:
@@ -274,18 +274,19 @@ Page by page:
   - Title "Follow-ups" (it was "Today", renamed to match the sidebar), with the long date beside it (as built, step 7: the Dashboard's "Thursday, 3 December 2026"; the council line goes too, since the sidebar carries it).
   - The masthead's own links (Inward mail / Cases / RTI / Register) and its Sign out go; both now live in the sidebar.
   - The ticker and demo banners stay.
-  - The five summary cells become a row of five compact tiles with the same labels and numbers, and the same red, amber and accent meaning (as built, step 7: coloured only when the count is above zero).
+  - The five summary cells become a row of five compact tiles with the same labels and numbers, and the same red, amber and accent meaning (as built, step 7: coloured only when the count is above zero). As built (review fixes): each tile puts its label first and its number under it, as the Dashboard's tiles do (the number stays the compact 28 px); the mail assistant's four tiles too.
   - Groups become cards. Every row keeps its Done, Snooze, Drop and Decide controls, now 44 px targets laid out as a small button row.
   - Fixes to Today bugs 1, 2, 3, 4, 7 and 8 (see 3.9).
 - **Cases (`/cases`).**
   - Large title "Cases".
   - The summary reads "{open} open." followed by the existing register, RTI and cancelled sentences, plus "Closed cases are in the Archive ({closed})." with the link.
   - Only the **Open** table is shown. The Closed table moves to the Archive (brief decision 3).
+  - As built (review fixes): on a phone (under 600 px of `app`) the table, the Archive's and RTI's become stacked rows rather than scrolling sideways; see 4.1 rule 11.
   - Table columns, links and chips are unchanged.
   - **New empty state** when there are cases but none is open (today the Closed table would fill the page; after the move nothing would): "No open cases. Closed cases are in the Archive." with the link. The existing "No cases yet." state stays for an empty register.
 - **A case (`/cases/<id>`).**
   - Same two-column grid (main and 320 px side column) when the content area is at least 900 px wide (a container query, 4.1 rule 11), one column below that.
-  - The status block (Status / Waiting on / Days waiting / Sl. No.) becomes a row of four small labelled values under the title.
+  - The status block (Status / Waiting on / Days waiting / Sl. No.) becomes a row of four small labelled values under the title. As built (review fixes): a grid of four columns, two by two under 600 px of `app`, so the second row lines up with the first.
   - The "Case history" button becomes a secondary button at the top right.
   - Banners become tinted cards. "On hold" and "From the book" are neutral (grey), not amber, because nothing is late. Cancelled is grey; Closed is green. As built (step 8): the two banners' class changes from `banner-demo` to the existing neutral `banner-void` (no new class), and a neutral banner is a white card with `--shadow-1` (a `--surface-sunk` tint is almost invisible on the grey page).
   - Panels are inset cards.
@@ -298,7 +299,7 @@ Page by page:
   - The wet-signature notice is an amber banner. Fields are white with a 1 px `--field-border` and 10 px radius (4.1 rule 10).
 - **Inward mail (`/intake`).**
   - Large title. "Sync" and "The mail assistant" sit at the header's right.
-  - The Waiting / Filed / Set aside crumb row becomes an Apple **segmented control**: the same three links and the same `?status=` URLs. Markup only adds the class `tabs` to that `<nav>`.
+  - The Waiting / Filed / Set aside crumb row becomes an Apple **segmented control**: the same three links and the same `?status=` URLs. Markup only adds the class `tabs` to that `<nav>`. As built (review fixes): the `<nav>` is named ("Which mail") and the segment on screen carries `aria-current="page"` beside `here`, so the selection is said, not only drawn.
   - Message cards become list rows in one inset card. Chips and suggestion boxes become soft tinted cards with a 3 px accent dot instead of a 2 px bar.
   - As built (step 8, second half): the suggestion box is a grey (`--surface-sunk`) card led by a 6 px accent dot; 3 px read as a speck, and an accent tint would have swallowed the accent-tinted "Sure" chip inside it. A tray card's title (the email's subject) wraps on a phone, and its "File the copy" link has the look of the Done-style buttons beside it. The segmented control has no raised segment on the mail assistant's months, where both segments are links away.
 - **A message (`/intake/<id>`).** Two-column grid as on the case page. The filed, voided and set-aside banners become tinted cards. The attachment table and the actions panel become cards.
@@ -309,6 +310,7 @@ Page by page:
   - "The book" banner: neutral. The **"Provenance" banner moves from red to amber** (class `banner-bad` → `banner-demo` on `register/page.tsx:88`), because reconstructed dates are a caution, not lateness.
   - As built (step 8, second half): "The book" was amber (`banner-demo`); it becomes neutral by the same class change the case page's From the book banner had (`banner-demo` → `banner-void`). Export to CSV drops `button-strong` (a bordered secondary button). The table is one card that scrolls both ways, its header row held at the top on the card's own white, sentence case.
   - The cancelled banner stays grey. The wide table keeps its sticky header and scroll box.
+  - As built (review fixes): the Case No. cell (`td.case-no`) is exempt from the 34ch ellipsis, which had hidden a cancelled row's "cancelled" chip (and the reason on it) at every width; the bug predates the restyle.
 - **RTI (`/rti`).**
   - Large title. "Log an application" is a primary button.
   - The officers panel is a card.
@@ -908,7 +910,7 @@ The bug numbers are from the code survey.
 
 ### 4.1 Rules
 
-1. **Keep every class name.** Pages, helpers (`confidenceChipClass`), runtime-built names (`g-${key}`, `age-${key}`, `chip-${state}`, `is-late`, `history-band-*`) and tests depend on them. New classes are only added, and only where listed (`app*`, `skip-link`, `ui`, `tabs`, `chip-urgent`, `late-count`, `verbatim`, `dash` and the dashboard classes under it).
+1. **Keep every class name.** Pages, helpers (`confidenceChipClass`), runtime-built names (`g-${key}`, `age-${key}`, `chip-${state}`, `is-late`, `history-band-*`) and tests depend on them. New classes are only added, and only where listed (`app*`, `skip-link`, `ui`, `tabs`, `chip-urgent`, `late-count`, `verbatim`, `dash` and the dashboard classes under it; as built, also `nowrap` (step 9) and, from the review fixes, `list-title`, `list-end`, `list-who`, `list-aside` and `case-no`).
 2. **Change token values, not references.** The 16 colour names keep their 343 references. New tokens feed only new or non-history rules.
 3. **The frozen set**, which can reach paper on the history pages. Leave these exactly as they are:
    - `* {box-sizing}` and `html, body {margin; padding}`
@@ -935,6 +937,9 @@ The bug numbers are from the code survey.
     - `screens.css:1087` letters rule → `@container app (max-width: 899px)` (rule 7).
     - As built (step 8, first half): the case grid, timeline and letters queries are converted; only `.intake-head-actions` (the second half's) is still a viewport query. One new query: below 600 px of `app` the case page's "Case history" button moves under the summary.
     - As built (step 8, second half): `.intake-head-actions` is `@container app (max-width: 760px)`. screens.css has no viewport query left; its only `@media` blocks are `(forced-colors: active)`, which `lib/mail-rti-pages.test.ts` holds it to. One more new query: below 600 px of `app`, a table that is a whole card (Cases, the Archive, RTI) keeps each cell on one line and scrolls sideways, the grievance wrapping at 16em or more.
+    - As built (review fixes), replacing both:
+      - `.intake-head-actions` is `@container app (max-width: 899px)`. The header wraps between about 776 and 852 px of `app` (the description is 68ch), so at 760 a 768 px tablet had the link ragged under the button; from 899 px down the two line up at their left.
+      - The whole-card tables no longer scroll sideways on a phone: below 600 px of `app` each row is a wrapping flex row, as Follow-ups' rows are. The number (`td.list-title`) is the title with its chips under it; the column that decides (`td.list-end`: Days, Closed, Due) sits at its right under its heading; a `tr::before` ends that line; then the Sl. or the date received (`td.list-aside`) and who it is (`td.list-who`), "Sl. 41 · Test Complainant A"; then every other cell as a 13 px line wrapping at the card's width, the waiting-on and stage words with their `.meta` on one line. The `thead` stays in the markup, visually hidden; a heading that the cell's words do not make plain is in `data-label` (Sl., Received, Days, Closed, Why closed, Due, Days taken) and drawn by `::before`. The card-wide 20 px outer padding rule is written `:where(.panel > .table-scroll) .inner-table …` so the phone rule outranks it. The cell classes and `data-label` are new markup in `cases/case-table.tsx` and `rti/page.tsx` (4.1 rule 1 lists them now).
     - `history.css:439` and every rule in history.css stay viewport queries; the history pages are never framed, and the file is not edited.
     - A page rendered unframed (only when the layout's session read failed, 1.2 G) has no `app` container, so these queries do not match: the case grid stays one column and the narrow variants do not switch on. That page still works and reads; the case is rare (the page's own session read succeeded but the layout's did not), so this is accepted.
 
@@ -1129,7 +1134,7 @@ Each step is for one builder, ends green on its own, and is committed separately
    - As built:
      - **globals.css components**, each rewritten in place keeping its selector: the masthead (34 px title, the council line 13 px grey, `.date` 15 px), the summary tiles, groups and rows, the `.age` chip, `.statutory`, `.empty`, `.error`, `.section-label`, sign-in, the spinner (a faint track with the turning arc), `.page-loading` (centred), `.link-button`, `.form-error` (shape only), `.form-note` and `.whoami`. `.nav-progress` is unchanged.
      - **Banners:** the frozen base rules are untouched; the new look is `.ui .banner…`. The icon needs no markup: `.ui .banner .tag::before` is a 16 px mask in the lead word's colour, chosen per banner through a `--banner-icon` property (a tick for `banner-ok`, an exclamation for `banner-bad` and `banner-demo`, an "i" otherwise, which `banner-void` gets until step 8). The sentence (`.tag + span`) sits beside the lead word and drops under it on a narrow card. Under forced colours the card gets a `CanvasText` outline and the icon is drawn in `CanvasText`.
-     - **Summary tiles:** one row of as many tiles as there are (`grid-auto-flow: column`), so Follow-ups' five and the mail assistant's four both fill the row; under 640 px of `app` container, two to a row, and an odd last tile takes the whole row. Values are 28 px semibold with proportional figures, as on the Dashboard.
+     - **Summary tiles:** one row of as many tiles as there are (`grid-auto-flow: column`), so Follow-ups' five and the mail assistant's four both fill the row; under 640 px of `app` container, two to a row, and an odd last tile takes the whole row. Values are 28 px semibold with proportional figures, as on the Dashboard. As built (review fixes): the label comes first and the value under it, as on the Dashboard's tiles (the markup puts `.k` before `.v`).
      - **Follow-ups colours its counts only above zero** (`v v-overdue` only when `overdue > 0`, and the same for due today and needs a decision): a red 0 would say a party is overdue when none is. The snoozed tile's " · N late" is `.late-count` (red, 14 px, 600) and has no inline style.
      - **Group heads** are the card's 17 px title in the group's own colour (blue, red, amber) or ink for every neutral group, the waiting-on groups now named in the neutral rule (3.9 item 8). Rows have inset hairlines, a 13 px meta line with the case or RTI number as an accent link, and the chip in the soft tint (neutral groups use `--neutral-chip-*`).
      - **The Follow-ups section of screens.css was restyled in this step, not step 8**, because the plan's 1.4 asks for the row's controls as 44 px targets and this step's previews show them: `.row-actions` buttons and `.row-decide` look 32 px with a clear `::after` to 44 px (rule 9); the confirm step's field and submit are 44 px, the field with `--field` and `--field-border` (rule 10, was `screens.css:824`) and the submit with `--accent-fill` / `--on-accent` (rule 8, was `screens.css:835`); and the `.row` breakpoint became `@container app (max-width: 760px)` (rule 11, was `screens.css:843`). Under that width the age chip aligns with the title's first line. Step 8 leaves these as they are.
@@ -1190,6 +1195,18 @@ Each step is for one builder, ends green on its own, and is committed separately
        - core: 960 passed, 1 skipped, and the 1 known date-dependent failure in `assistant.service.test.ts`;
        - contracts, config and db pass; vocabulary and migrations pass;
        - PDF comparison with `dashboard.css` in the CSS: ALL IDENTICAL (7, 3, 2 and 1 pages), in light and with dark forced on.
+
+10. **Review fixes** (after step 9; a review of every page at 1440, 768 and 375 px).
+   - As built:
+     - **Lists on a phone** (Cases, the Archive, RTI Open and Answered): stacked rows under 600 px of `app` instead of a table scrolling sideways, which had put Due, Days and Closed two or three screen-widths to the right (4.1 rule 11 has the layout). `lib/case-table.test.ts` now expects the cell classes and `data-label`; `lib/case-pages.test.ts` and `lib/mail-rti-pages.test.ts` hold the rule and the RTI cells.
+     - **Inward mail:** the header actions line up at their left from 899 px of `app` down (4.1 rule 11); the segmented control's `<nav>` is named "Which mail" and the tray on screen has `aria-current="page"` (1.4); the email's snippet and the notes under it (`.row .t .action-why`) are weight 400, not the title's 500 (Follow-ups keeps `.row .t` at 500).
+     - **44 px targets** (4.1 rule 9): the tray card's "Why it thinks so" and "It read 1 attachment" summaries are 32 px (`padding: 7px 0`) with the 6 px `::after`; the notice page's inline Log out keeps the line's 18 px and gets a `-13px -6px` `::after` (`.whoami .link-button.inline::after`).
+     - **The register:** the Case No. cell is not cut (1.4), so the cancelled chip shows.
+     - **The case page:** the four facts are a grid (1.4).
+     - **Tiles:** Follow-ups' and the mail assistant's tiles put the label first (1.4; step 7's tile note).
+     - **Charts:** 85% headroom in `niceTicks`, the bar value's surface pad, the legend's share column in px, and empty charts that fill their cards (1.2 F).
+     - Previews (from the earlier steps' generators, run again unchanged; deleted): Cases, the Archive and RTI at 375 px in light and dark, and Cases at 768 px (still a table); Inward mail at 768, 1024, 1100 and 1440 px; the register, the case page, Follow-ups, the mail assistant and the empty Dashboard at 1440 px; the case page and Follow-ups at 375 px; the crowded Dashboard at 1440 px (light and dark) and 375 px (light, and dark for the legend).
+     - Checked: typecheck 12/12; web 31 files, 661 tests (645 before, plus 16); core 960 passed, 1 skipped, and the 1 known date-dependent failure in `assistant.service.test.ts`; contracts 58, config 36, db 43; vocabulary and migrations pass; PDF comparison with `dashboard.css` in the CSS: ALL IDENTICAL, light and dark forced. (One dark run first reported 16 differing pixels on page 1 of the office copy; a second compare of the same PDFs, and a fresh print of both, were identical, so it was the compare page's rasterising, not the CSS.)
 
 ---
 

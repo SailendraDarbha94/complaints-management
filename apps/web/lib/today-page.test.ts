@@ -147,9 +147,11 @@ describe('Follow-ups', () => {
 
   it('colours a count only when there is something to count, and marks the snoozed late count red', async () => {
     const html = await render();
-    expect(html).toContain('<span class="v v-overdue">1</span>');
-    expect(html).toContain('<span class="v">0</span><span class="k">Needs a decision</span>');
-    expect(html).toContain('<span class="v">0</span><span class="k">Due today</span>');
+    // Label first, then the count, as on the Dashboard's tiles.
+    expect(html).toContain('<span class="k">Overdue</span><span class="v v-overdue">1</span>');
+    expect(html).toContain('<span class="k">Needs a decision</span><span class="v">0</span>');
+    expect(html).toContain('<span class="k">Due today</span><span class="v">0</span>');
+    expect(html).toMatch(/<span class="k">Snoozed<\/span><span class="v">/);
     // " · 1 late" is an overdue count: its own class, no inline style; statutory is not it.
     expect(html).toContain('<span class="late-count"> · 1 late</span>');
     expect(html).not.toContain('style=');

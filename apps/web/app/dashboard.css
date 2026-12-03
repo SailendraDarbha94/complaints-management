@@ -402,6 +402,8 @@
 
 .dash .chart-card {
   container: chart / inline-size;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   padding: 16px 20px 20px;
 }
@@ -471,7 +473,14 @@
   margin-top: 16px;
 }
 
+/* An empty chart fills its card, so two empty cards side by side stand level. */
 .dash .chart-empty {
+  flex: 1;
+  min-height: 128px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   margin-top: 16px;
   padding: 32px 16px;
   border-radius: var(--r-md);
@@ -677,9 +686,11 @@
   margin: 0;
   padding: 0;
 }
+/* The share column is sized from the body size, not 1em, so a part's 13 px count lines up
+   with the 15 px counts above it. */
 .dash .legend-row {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto 3.25em;
+  grid-template-columns: 10px minmax(0, 1fr) auto calc(var(--fs-body) * 3.25);
   align-items: center;
   gap: 10px;
   min-height: 30px;
@@ -766,6 +777,10 @@
 .dash .bar-value {
   position: absolute;
   transform: translate(-50%, -4px);
+  /* The card's own colour behind the figure, so a gridline it sits on passes under it. */
+  padding: 0 3px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
   font-size: var(--fs-footnote);
   line-height: var(--lh-footnote);
   font-weight: 500;

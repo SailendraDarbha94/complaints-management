@@ -55,18 +55,20 @@ describe('CaseTable on Cases (no archive prop)', () => {
     );
   });
 
-  it('draws an open row exactly as before', () => {
+  // The same cells as before; the classes and data-label say where each goes on a phone,
+  // where the table becomes stacked rows (screens.css).
+  it('draws an open row with the same cells, each marked for the phone rows', () => {
     expect(render([row()])).toBe(
       '<section class="panel"><div class="panel-head"><h2>Open <span class="n">1</span></h2></div>' +
         '<div class="table-scroll"><table class="inner-table"><thead>' +
         headRow(render([row()])) +
         '</thead><tbody><tr>' +
-        '<td class="num mono">14</td>' +
-        '<td><a href="/cases/case-1" class="case-link">KSDC/2026/0014</a></td>' +
-        '<td>Test Complainant A</td>' +
+        '<td class="num mono list-aside" data-label="Sl.">14</td>' +
+        '<td class="list-title"><a href="/cases/case-1" class="case-link">KSDC/2026/0014</a></td>' +
+        '<td class="list-who">Test Complainant A</td>' +
         '<td class="grievance">Test grievance: crown came off within a week</td>' +
         '<td>Waiting on a dentist<span class="meta">Awaiting the dentist</span></td>' +
-        '<td class="num mono">6</td>' +
+        '<td class="num mono list-end" data-label="Days">6</td>' +
         '</tr></tbody></table></div></section>',
     );
   });
@@ -77,8 +79,8 @@ describe('CaseTable on Cases (no archive prop)', () => {
     ]);
     expect(html).toContain('<span class="chip chip-hold">on hold</span>');
     expect(html).toContain('<span class="chip chip-reconstructed">from the book</span>');
-    expect(html).toContain('<td><span class="muted">suo motu</span></td>');
-    expect(html).toContain('<td class="num mono">-</td>');
+    expect(html).toContain('<td class="list-who"><span class="muted">suo motu</span></td>');
+    expect(html).toContain('<td class="num mono list-end" data-label="Days">-</td>');
   });
 
   it('has no Why closed column', () => {
@@ -104,14 +106,14 @@ describe('CaseTable on the Archive (archive)', () => {
 
   it('words the reason as the register does, and links the case', () => {
     const html = render([closed], true);
-    expect(html).toContain('<td>Settled between the parties</td>');
+    expect(html).toContain('<td data-label="Why closed">Settled between the parties</td>');
     expect(html).toContain('<a href="/cases/case-1" class="case-link">KSDC/2026/0014</a>');
-    expect(html).toMatch(/<td class="nowrap">20 Nov 2026<\/td>/);
+    expect(html).toMatch(/<td class="nowrap list-end" data-label="Closed">20 Nov 2026<\/td>/);
     expect(html).not.toContain('Waiting on');
   });
 
   it('shows a dash, not a blank, when a reason is missing', () => {
     const html = render([{ ...closed, closure_reason: null }], true);
-    expect(html).toMatch(/<td>-<\/td><\/tr>/);
+    expect(html).toMatch(/<td data-label="Why closed">-<\/td><\/tr>/);
   });
 });

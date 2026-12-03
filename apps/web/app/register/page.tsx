@@ -131,7 +131,13 @@ export default async function RegisterPage({
                       <td
                         key={c}
                         className={
-                          NUMERIC.has(c) ? 'num mono' : c === reasonColumn ? 'reason' : undefined
+                          NUMERIC.has(c)
+                            ? 'num mono'
+                            : c === reasonColumn
+                              ? 'reason'
+                              : c === 'Case No.'
+                                ? 'case-no'
+                                : undefined
                         }
                         // The cells are cut to a width with an ellipsis; a reason is a sentence,
                         // and the whole of it is one hover away.

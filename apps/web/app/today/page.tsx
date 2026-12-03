@@ -72,24 +72,25 @@ export default async function TodayPage() {
           overdue, and a red 0 would say so falsely. */}
       <div className="summary">
         <div className="cell">
+          <span className="k">Needs a decision</span>
           <span className={summary.needsDecision > 0 ? 'v v-decision' : 'v'}>
             {summary.needsDecision}
           </span>
-          <span className="k">Needs a decision</span>
         </div>
         <div className="cell">
-          <span className={summary.overdue > 0 ? 'v v-overdue' : 'v'}>{summary.overdue}</span>
           <span className="k">Overdue</span>
+          <span className={summary.overdue > 0 ? 'v v-overdue' : 'v'}>{summary.overdue}</span>
         </div>
         <div className="cell">
-          <span className={summary.dueToday > 0 ? 'v v-today' : 'v'}>{summary.dueToday}</span>
           <span className="k">Due today</span>
+          <span className={summary.dueToday > 0 ? 'v v-today' : 'v'}>{summary.dueToday}</span>
         </div>
         <div className="cell">
-          <span className="v">{summary.thisWeek}</span>
           <span className="k">This week</span>
+          <span className="v">{summary.thisWeek}</span>
         </div>
         <div className="cell">
+          <span className="k">Snoozed</span>
           <span className="v">
             {summary.snoozed}
             {/* Snoozing never moves the due date: these are overdue, so they keep the red. */}
@@ -97,7 +98,6 @@ export default async function TodayPage() {
               <span className="late-count"> · {summary.snoozedOverdue} late</span>
             )}
           </span>
-          <span className="k">Snoozed</span>
         </div>
       </div>
 

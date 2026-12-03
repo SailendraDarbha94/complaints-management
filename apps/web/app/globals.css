@@ -457,6 +457,7 @@ body {
 /* Proportional figures, as on the Dashboard's tiles. */
 .summary .v {
   display: block;
+  margin-top: 2px;
   font-size: var(--fs-title-1);
   line-height: var(--lh-title-1);
   font-weight: 600;
@@ -466,7 +467,6 @@ body {
 }
 .summary .k {
   display: block;
-  margin-top: 2px;
   font-size: var(--fs-subhead);
   line-height: var(--lh-subhead);
   font-weight: 500;
@@ -995,6 +995,10 @@ body:has(.nav-progress.active) {
 .whoami [role='alert'] {
   color: var(--ink);
   font-weight: 600;
+}
+/* Log out keeps the line's height, and its clear ::after reaches 44 px (18 + 2 x 13). */
+.whoami .link-button.inline::after {
+  inset: -13px -6px;
 }
 
 /* ── App frame ────────────────────────────────────────────────────────────
