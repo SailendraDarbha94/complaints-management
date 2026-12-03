@@ -31,7 +31,8 @@ import { todayIn } from '../../common/working-days.js';
  * whichever step closes the case, every follow-up still live on it is stopped in the same
  * transaction (FollowupService.stopForClosedCase), because a closed case is not followed
  * up. That is done here, once, on the move into `closed`, so a closing step added later
- * cannot forget it.
+ * cannot forget it - and again on the move out, so a reopened case never carries back a
+ * chase that an older closure left live.
  */
 
 export class TransitionNotAllowedError extends ConflictError {
@@ -129,7 +130,7 @@ export interface ApplyEventResult {
   followupsOpened: FollowupStage[];
   /**
    * Live follow-ups this step retired: the stages its rule supersedes, and, when it closed
-   * the case, every other one still live on it (all are `superseded`).
+   * or reopened the case, every other one still live on it (all are `superseded`).
    */
   followupsSuperseded: number;
   /** True when the engine also raised ALL_RESPONDENTS_RESOLVED in the same transaction. */
@@ -242,6 +243,19 @@ export class CaseLifecycleService {
       superseded += await this.followups.stopForClosedCase(tx, ctx, {
         caseFileId: input.caseFileId,
         at: occurredAt,
+      });
+    }
+    // And on the move out of `closed`, before the new state opens anything: a case closed
+    // before closing stopped everything can still carry its old chase, until the nightly
+    // job (stopOnClosedCases) reaches it. Reopened first, that chase would come back onto
+    // Follow-ups and be escalated again, and the sweep below would clear REOPEN's own
+    // "no next step" because something was live. Stopped now, so reopening always starts
+    // from the next step the officer schedules - dated now, as the nightly job dates them,
+    // because that is when they really stopped.
+    if (current.state === 'closed' && target !== 'closed') {
+      superseded += await this.followups.stopForClosedCase(tx, ctx, {
+        caseFileId: input.caseFileId,
+        at: new Date(),
       });
     }
 

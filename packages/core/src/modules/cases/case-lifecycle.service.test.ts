@@ -806,6 +806,42 @@ describe('closing a case stops its whole chase', () => {
       }
     });
   });
+
+  it('REOPEN stops what an older closure left live, before the nightly job has reached it', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      // Settled before closing stopped everything: the dentist's reply chase, a task and a
+      // snoozed proposal were left live, and the nightly repair has not run since.
+      const { caseFileId } = await underScrutinyWithNotice(tx);
+      await plantChase(tx, caseFileId);
+      await tx.execute(sql`UPDATE case_file SET state = 'closed', closed_at = ${CLOSED_ON.toISOString()}::timestamptz,
+                             closure_reason = 'amicable_settlement'
+                           WHERE id = ${caseFileId}::uuid`);
+      const leftLive = await followups.liveForCase(tx, ctx, caseFileId);
+      expect(leftLive.map((f) => f.stage)).toEqual(
+        expect.arrayContaining(['await_respondent_explanation', 'ad_hoc', 'propose_ex_parte']),
+      );
+
+      const r = await lifecycle.apply(tx, ctx, {
+        caseFileId,
+        event: 'REOPEN',
+        reason: 'The complainant disputes the settlement',
+      });
+
+      // The old chase does not come back onto Follow-ups to be escalated again, and REOPEN's
+      // own "no next step" stands, so the officer is asked what comes next.
+      expect(r.followupsOpened).toEqual(['no_next_step']);
+      expect(r.followupsSuperseded).toBe(leftLive.length);
+      expect((await followups.liveForCase(tx, ctx, caseFileId)).map((f) => f.stage)).toEqual(['no_next_step']);
+      const after = await rowsOf(tx, sql`case_file_id = ${caseFileId}::uuid`);
+      for (const f of leftLive) {
+        expect(after.get(f.id), f.stage).toMatchObject({
+          status: 'superseded',
+          satisfied_by: officer,
+          resolution_note: CLOSURE_NOTE,
+        });
+      }
+    });
+  });
 });
 
 describe('the audit trail of a transition', () => {

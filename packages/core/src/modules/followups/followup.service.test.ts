@@ -641,6 +641,53 @@ describe('satisfying and dismissing', () => {
     });
   });
 
+  it('refuses done, snooze and drop on a reminder that has ended, and leaves it as it ended', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const caseId = await makeCase(tx);
+      const chase = await svc.open(
+        tx,
+        ctx,
+        { stage: 'ad_hoc', caseFileId: caseId, waitingOnKind: 'council_officer', title: 'Ring the clinic' },
+        DAY0,
+      );
+      // Follow-ups is open in one tab; in another the case is closed, backdated.
+      const CLOSED_ON = new Date('2026-09-25T06:00:00Z');
+      await closeByHand(tx, caseId);
+      expect(await svc.stopForClosedCase(tx, ctx, { caseFileId: caseId, at: CLOSED_ON })).toBe(1);
+
+      const rowOf = async () =>
+        (
+          await tx.execute(sql`SELECT status::text AS status, satisfied_at, satisfied_by, resolution_note,
+                                      snoozed_until, snooze_count
+                               FROM follow_up WHERE id = ${chase.id}::uuid`)
+        ).rows[0];
+      const stopped = await rowOf();
+      expect(stopped).toMatchObject({ status: 'superseded', satisfied_by: officer, resolution_note: CLOSURE_NOTE });
+
+      // The buttons on the Follow-ups page left open since. Snooze would make it live again
+      // on a closed case; Done and Drop would write over the closure's date, officer and note.
+      const ended = { status: 409, message: expect.stringMatching(/already ended/) };
+      await expect(svc.snooze(tx, ctx, { followUpId: chase.id, until: '2026-12-10' })).rejects.toMatchObject(ended);
+      await expect(svc.satisfy(tx, ctx, { followUpId: chase.id, note: 'Rang them' })).rejects.toMatchObject(ended);
+      await expect(svc.dismiss(tx, ctx, { followUpId: chase.id, reason: 'Not needed' })).rejects.toMatchObject(ended);
+
+      expect(await rowOf()).toEqual(stopped);
+      expect(await svc.liveForCase(tx, ctx, caseId)).toEqual([]);
+
+      // A live reminder, snoozed or not, still takes all three.
+      const other = await makeCase(tx);
+      const open = (dedupeSuffix: string) =>
+        svc.open(tx, ctx, { stage: 'ad_hoc', caseFileId: other, waitingOnKind: 'council_officer', dedupeSuffix }, DAY0);
+      const a = await open('a');
+      await svc.snooze(tx, ctx, { followUpId: a.id, until: '2026-10-15' });
+      await svc.snooze(tx, ctx, { followUpId: a.id, until: '2026-10-20' });
+      await svc.satisfy(tx, ctx, { followUpId: a.id, note: 'Done' });
+      const b = await open('b');
+      await svc.dismiss(tx, ctx, { followUpId: b.id, reason: 'Not needed' });
+      expect(await svc.liveForCase(tx, ctx, other)).toEqual([]);
+    });
+  });
+
   it('supersedes the right stages when a case moves on', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const caseId = await makeCase(tx);

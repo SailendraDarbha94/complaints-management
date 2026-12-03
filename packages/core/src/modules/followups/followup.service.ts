@@ -12,7 +12,7 @@ import {
   type Calendar,
   type IsoDate,
 } from '../../common/working-days.js';
-import { DomainError } from '../../common/domain-error.js';
+import { ConflictError, DomainError } from '../../common/domain-error.js';
 
 /**
  * The follow-up engine.
@@ -25,8 +25,9 @@ import { DomainError } from '../../common/domain-error.js';
  * Its mirror image holds too: **a closed case owns no live follow-up.** Closing a case
  * stops every one still live on it, whatever its stage (stopForClosedCase), and the nightly
  * job stops any that a closure made before that rule existed left behind
- * (stopOnClosedCases). The Today queue and the tick also pass closed cases by, so a reminder
- * that slipped through is neither shown nor escalated.
+ * (stopOnClosedCases), as does reopening such a case before the job reaches it. The Today
+ * queue and the tick also pass closed cases by, so a reminder that slipped through is
+ * neither shown nor escalated.
  *
  * Three rules the engine will not break, each with a reason written next to it:
  *   - Escalation creates a NEW row. Nothing is mutated in place, so notice 1 -> 2 -> 3 is
@@ -81,6 +82,17 @@ const LIVE = ['open', 'snoozed'] as const;
  * CANCELLATION_NOTE_PREFIX: both writes use this one constant, so the two cannot drift.
  */
 export const CLOSURE_NOTE = 'Stopped because the case was closed.';
+
+/**
+ * The officer's own buttons - done, snooze, drop - act on a live reminder only, and refuse
+ * one that has ended with this. A Follow-ups page left open while the case was closed,
+ * cancelled or moved on in another tab still shows the reminder, and its buttons still
+ * post; without the refusal a Snooze there made a reminder the closure had stopped live
+ * again on a closed case, and Done or Drop wrote over the closure's date, officer and note.
+ */
+const ENDED_REFUSAL =
+  'This reminder has already ended: the case moved on, or was closed or cancelled. ' +
+  'Refresh the page to see where the case stands.';
 
 export class FollowupService {
   calendarOf(config: CouncilConfig): Calendar {
@@ -237,13 +249,15 @@ export class FollowupService {
   /**
    * The waiting party did the thing. Normally driven by an inbound contact event, which
    * is why the contact event id is recorded — "how do we know?" has an answer.
+   *
+   * Only while it is live (see ENDED_REFUSAL).
    */
   async satisfy(
     tx: Tx,
     ctx: EngineContext,
     args: { followUpId: string; contactEventId?: string | null; note?: string | null },
   ): Promise<void> {
-    await tx
+    const rows = await tx
       .update(followUp)
       .set({
         status: 'satisfied',
@@ -252,7 +266,15 @@ export class FollowupService {
         satisfiedByContactEventId: args.contactEventId ?? null,
         resolutionNote: args.note ?? null,
       })
-      .where(and(eq(followUp.councilId, ctx.councilId), eq(followUp.id, args.followUpId)));
+      .where(
+        and(
+          eq(followUp.councilId, ctx.councilId),
+          eq(followUp.id, args.followUpId),
+          inArray(followUp.status, [...LIVE]),
+        ),
+      )
+      .returning({ id: followUp.id });
+    if (rows.length === 0) throw new ConflictError(ENDED_REFUSAL);
   }
 
   /**
@@ -262,6 +284,9 @@ export class FollowupService {
    *
    * A statutory follow-up cannot be snoozed past its due date: missing the RTI thirty
    * days is a personal penalty on a named officer, not a scheduling preference.
+   *
+   * Only while it is live (see ENDED_REFUSAL): snoozing is the one button that would make
+   * an ended reminder live again.
    */
   async snooze(
     tx: Tx,
@@ -275,23 +300,36 @@ export class FollowupService {
       .limit(1);
 
     if (!row) throw new DomainError(`Follow-up ${args.followUpId} not found`);
+    if (!(LIVE as readonly string[]).includes(row.status)) throw new ConflictError(ENDED_REFUSAL);
     if (row.isStatutory && isBefore(row.dueOn, args.until)) {
       throw new DomainError(
         `This is a statutory deadline (due ${row.dueOn}). It cannot be snoozed past its due date.`,
       );
     }
 
-    await tx
+    // Live in the UPDATE too: a closure committed since the read above has stopped it.
+    const rows = await tx
       .update(followUp)
       .set({
         status: 'snoozed',
         snoozedUntil: args.until,
         snoozeCount: sql`${followUp.snoozeCount} + 1`,
       })
-      .where(and(eq(followUp.councilId, ctx.councilId), eq(followUp.id, args.followUpId)));
+      .where(
+        and(
+          eq(followUp.councilId, ctx.councilId),
+          eq(followUp.id, args.followUpId),
+          inArray(followUp.status, [...LIVE]),
+        ),
+      )
+      .returning({ id: followUp.id });
+    if (rows.length === 0) throw new ConflictError(ENDED_REFUSAL);
   }
 
-  /** Manual dismissal. The reason is mandatory — a follow-up cannot vanish silently. */
+  /**
+   * Manual dismissal. The reason is mandatory — a follow-up cannot vanish silently. Only
+   * while it is live (see ENDED_REFUSAL).
+   */
   async dismiss(
     tx: Tx,
     ctx: EngineContext,
@@ -300,7 +338,7 @@ export class FollowupService {
     if (!args.reason?.trim()) {
       throw new DomainError('Dismissing a follow-up requires a reason.');
     }
-    await tx
+    const rows = await tx
       .update(followUp)
       .set({
         status: 'cancelled',
@@ -308,7 +346,15 @@ export class FollowupService {
         satisfiedBy: ctx.userId ?? null,
         resolutionNote: args.reason,
       })
-      .where(and(eq(followUp.councilId, ctx.councilId), eq(followUp.id, args.followUpId)));
+      .where(
+        and(
+          eq(followUp.councilId, ctx.councilId),
+          eq(followUp.id, args.followUpId),
+          inArray(followUp.status, [...LIVE]),
+        ),
+      )
+      .returning({ id: followUp.id });
+    if (rows.length === 0) throw new ConflictError(ENDED_REFUSAL);
   }
 
   /**
@@ -367,10 +413,19 @@ export class FollowupService {
    * `at` is the closure's own time (the step's occurredAt), not the clock: a closure can be
    * backdated ("When did this happen?"), and the history dates a stopped reminder by this,
    * so it must agree with the step - the same reasoning as closeForRespondent's `at`.
+   * So a closure typed in late can date a stop before the reminder it stops: the nightly
+   * tick, not knowing the case was closed, chased again on 27 Apr, and the closure entered
+   * since is dated 20 Apr. The history then reads "reminded three times, 2 Apr - 27 Apr;
+   * stopped on 20 Apr", which is what happened - chased after the case had closed, because
+   * nobody had recorded the closure yet - and is how a backdated reply already reads
+   * through closeForRespondent. Not GREATEST(at, created_at): created_at is when a row was
+   * typed in, so on a case entered from the paper register every stop would be dated the
+   * day of typing, months after the closure the history prints.
    *
    * Nothing brings these back. REOPEN is for a disputed order or a rehearing, not an undo,
-   * and it opens `no_next_step` so the officer schedules what comes next; and
-   * reopenAfterCancellation looks only for rows a cancellation stopped.
+   * and it opens `no_next_step` so the officer schedules what comes next;
+   * reopenAfterCancellation looks only for rows a cancellation stopped; and done, snooze
+   * and drop refuse a reminder that has ended (ENDED_REFUSAL).
    */
   async stopForClosedCase(
     tx: Tx,
