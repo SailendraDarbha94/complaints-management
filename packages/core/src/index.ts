@@ -134,7 +134,15 @@ export {
   type UpdateContactInput,
 } from './modules/cases/respondent.service.js';
 export { FollowupService, type EngineContext } from './modules/followups/followup.service.js';
-export { QueueService } from './modules/followups/queue.service.js';
+export { QueueService, type TodayQueue } from './modules/followups/queue.service.js';
+// The Dashboard: the landing page's counts, beside the queue they share their numbers with.
+export {
+  dashboard,
+  type Dashboard,
+  type DashboardTiles,
+  type DashboardStage,
+  type DashboardMonth,
+} from './modules/dashboard/dashboard.js';
 export { CorrespondenceService } from './modules/correspondence/correspondence.service.js';
 export { DocumentsService } from './modules/documents/documents.service.js';
 export { countPages, backfillPageCounts, type PageCountBackfill } from './modules/documents/page-count.js';
