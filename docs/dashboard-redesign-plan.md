@@ -239,6 +239,7 @@ The card:
 - Sorted by `closed_at` descending, then Sl. descending.
 - **Data:** `fetchCases()` (GET /v1/cases, which already excludes cancelled cases), filtered to `state === 'closed'`. No new API.
 - **Empty:** "No closed cases yet. A case appears here once it is closed."
+- As built (step 4): the summary says "1 closed case" for one. Until step 8 removes the leading "Today /" crumb everywhere, the Archive carries "Today / Archive", like its sibling top-level pages, so it has a way back before the sidebar exists (step 5); step 8 drops its crumb bar with theirs. The Archive table is titled "Closed", as the old Closed table on Cases was.
 
 ### 1.4 Every existing page after the restyle
 
@@ -628,6 +629,7 @@ Chosen:
   - `activeHref(pathname)`
   - `isBarePath(pathname)`: true for `/signin` and for `/^\/cases\/[^/]+\/history(\/|$)/`
   - `sectionTitle(pathname)` for the narrow top bar
+  - As built (step 4): each item's icon is a `NavIcon` key (`dashboard`, `cases`, `inward`, `rti`, `register`, `archive`, `followups`), mapped to its component by `NAV_ICONS` in `icons.tsx`, so `nav.ts` stays free of React. All three functions ignore a query, a fragment and a trailing slash. `activeHref` returns `null` where no item is current (for example `/signin`), and matches a section only at a `/` boundary (`/casesx` is not Cases). `sectionTitle` falls back to "Complaints Register".
   - The hrefs are typed `Route` literals (`'/'`, `'/cases'`, `'/intake'`, `'/rti'`, `'/register'`, `'/archive'`, `'/today'`). `/archive` type-checks once its page exists, so the Archive page is built in step 4, together with `nav.ts` (section 6). No cast is needed, and the sidebar (step 5) never links to a page that does not exist yet.
 - **`apps/web/app/components/sidebar.tsx`** (client):
   - The "Skip to content" link (first in the DOM, before the aside).
@@ -651,7 +653,7 @@ Pages render their own `<main className="shell …">` inside `.app-main`, as now
 - `apps/web/lib/ticker-words.ts`, `apps/web/lib/ticker-words.test.ts` (`lastRanWords`, 1.2 B)
 - `apps/web/lib/case-split.ts` (`openCases`, `archivedCases`), `apps/web/lib/case-split.test.ts`
 - `apps/web/app/archive/page.tsx` (with `export const dynamic = 'force-dynamic'`, like every page)
-- `apps/web/app/cases/case-table.tsx`: the CaseTable moved out of `cases/page.tsx`, so Cases and Archive share it. Its existing output is unchanged; it gains one prop, `archive?: boolean`, which adds the "Why closed" column after "Closed". `apps/web/lib/case-table.test.ts` renders it both ways (`renderToStaticMarkup`, as in 5.1's app-frame test): without the prop the header row is exactly today's; with it, "Why closed" shows `CLOSURE_REASON_LABEL[closure_reason]`.
+- `apps/web/app/cases/case-table.tsx`: the CaseTable moved out of `cases/page.tsx`, so Cases and Archive share it. Its existing output is unchanged; it gains one prop, `archive?: boolean`, which adds the "Why closed" column after "Closed". As built (step 4): `archive` replaces the old `closed` prop rather than sitting beside it, because the Cases page no longer draws a closed table; in archive mode "Why closed" takes the place of the old closed table's blank sixth column, so the Archive has exactly the six columns of 1.3. The open table's markup was checked byte-for-byte against the old component before the old one was deleted. `apps/web/lib/case-table.test.ts` renders it both ways (`renderToStaticMarkup`, as in 5.1's app-frame test): without the prop the header row is exactly today's; with it, "Why closed" shows `CLOSURE_REASON_LABEL[closure_reason]`.
 - `apps/web/app/v1/dashboard/route.ts`, `apps/web/lib/dashboard-route.test.ts`
 - `apps/web/lib/app-frame.test.ts`
 - `packages/core/src/modules/dashboard/dashboard.ts`, `packages/core/src/modules/dashboard/dashboard.db.test.ts`
@@ -673,6 +675,7 @@ Pages render their own `<main className="shell …">` inside `.app-main`, as now
   - `intake/page.tsx`, `intake/[id]/page.tsx`, `intake/assistant/page.tsx`
   - `register/page.tsx`
   - `rti/page.tsx`, `rti/[id]/page.tsx`, `rti/new/page.tsx`
+  - `archive/page.tsx` (added in step 4 with "Today / Archive"; it drops the crumb bar like the other top-level pages)
 - Class changes:
   - `register/page.tsx:88`: `banner-bad` → `banner-demo`
   - `rti/page.tsx:122`: `chip-hold` → `chip-urgent`
@@ -703,6 +706,8 @@ Pages render their own `<main className="shell …">` inside `.app-main`, as now
 - `useSignOut(apiUrl)`: today's logic, unchanged. It is `useAction`; it POSTs `${apiUrl}/v1/auth/signout` with credentials, then `router.replace('/signin')` and `router.refresh()`.
 - `SignOutButton`: the existing component for the notice page.
 - `LogOutButton`: the sidebar's full-width button.
+
+As built (step 4): `useSignOut(apiUrl)` returns `{ pending, error, signOut }`. `LogOutButton` renders `<div class="logout"><button class="logout-button">` with the `LogOutIcon` before the words, and on failure a `<p class="logout-error" role="alert">` with the `AlertIcon`; its CSS (full width, 44 px, hairline border) comes with the frame CSS in step 5, the first step that shows it. `lib/sign-out.test.ts` holds both buttons to the new words. Until step 7 removes it, Follow-ups' masthead SignOutButton also reads "Log out".
 
 Both read "Log out", "Logging out…" and "Log-out did not go through.". This is a deliberate wording change to the officer's own word, so one action has one name. The existing behaviour that a non-2xx response still navigates is kept unchanged (Q8).
 
@@ -1064,6 +1069,7 @@ Each step is for one builder, ends green on its own, and is committed separately
    - Add `lib/nav.ts` with its test (including `/archive`, no cast).
    - Add `icons.tsx`, and refactor `sign-out.tsx` into `useSignOut`, `SignOutButton` and `LogOutButton` with the new words.
    - *Done when* the tests pass (`website-access.test.ts` walks the new archive page), the Archive and Cases previews look right, and the notice page preview shows "Log out".
+   - As built: also `lib/sign-out.test.ts` (the words on both buttons). The running dev server regenerated `.next/types` when `app/archive/page.tsx` appeared, so `/archive` type-checked with no cast. Previews rendered the real `ArchivePage` and `CasesPage` with `officerOnly`, `fetchCases` and `PendingLink` mocked; the closed, cancelled and open case-page crumbs were rendered from the real `CasePage` and read as markup. Links inside `.empty` show the browser's default link colour until step 5 puts `.ui` on the framed wrapper.
 5. **The frame.**
    - Add `frame-identity.ts` (with `unstable_rethrow`), `app-frame.tsx`, `sidebar.tsx` (skip link, the wide aside with `<nav aria-label="Main">`, the narrow top bar and the `<dialog>` sheet), the frame CSS (including the `app` container on `.app-framed .app-main`) and the frame print block; wire them into `app/layout.tsx`.
    - Add `app-frame.test.ts`.

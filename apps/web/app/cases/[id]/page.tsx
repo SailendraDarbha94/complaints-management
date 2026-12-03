@@ -97,7 +97,13 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       <nav className="crumbs">
         <PendingLink href="/today">Today</PendingLink>
         <span aria-hidden="true">/</span>
-        <PendingLink href="/cases">Cases</PendingLink>
+        {/* A closed case is listed in the Archive, not on Cases, so its crumbs lead there.
+            A cancelled one is on neither list and keeps Cases, as before. */}
+        {!cancelled && c.state === 'closed' ? (
+          <PendingLink href="/archive">Archive</PendingLink>
+        ) : (
+          <PendingLink href="/cases">Cases</PendingLink>
+        )}
         <span aria-hidden="true">/</span>
         <span className="here">{c.case_number}</span>
       </nav>
