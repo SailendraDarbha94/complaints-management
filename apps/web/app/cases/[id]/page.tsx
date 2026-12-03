@@ -81,6 +81,10 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   const cancelled = Boolean(c.deleted_at);
   // Nobody is waiting on a cancelled case, and it is on nobody's clock.
   const stopped = cancelled || c.state === 'closed';
+  // A respondent's contact details are corrected from an open case only (the officer's
+  // decision, 2026-12-03); RespondentService.updateContact refuses the rest. Closed is read
+  // as the service reads it: the state, or a closing date that REOPEN has not cleared.
+  const contactEditable = !cancelled && c.state !== 'closed' && !c.closed_at;
   // The complaint as it was received: the first mail on the case that is not a copy of one
   // of the Council's own letters. A case opened by hand from a paper letter may have a copy
   // of the Council's reply as its only mail, and that is not the complaint.
@@ -452,12 +456,15 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                     )}
                     {/* Notices and letters are addressed from the person's own record only
                         (merge-context), and a reply is recognised by that email - never by
-                        the register's. Said here, where the register's value is on show. */}
-                    {((r.mobile && !r.own_mobile) ||
-                      (r.email && !r.own_email) ||
-                      (r.address_lines &&
-                        r.address_lines.length > 0 &&
-                        !(r.own_address_lines && r.own_address_lines.length > 0))) && (
+                        the register's. Said here, where the register's value is on show -
+                        and only where the Edit it points to is offered: nothing is sent
+                        from a closed or cancelled case. */}
+                    {contactEditable &&
+                      ((r.mobile && !r.own_mobile) ||
+                        (r.email && !r.own_email) ||
+                        (r.address_lines &&
+                          r.address_lines.length > 0 &&
+                          !(r.own_address_lines && r.own_address_lines.length > 0))) && (
                       <span className="meta warn">
                         Notices and letters use only details saved on this person&apos;s record. To use
                         the register&apos;s, open Edit contact details and save.
@@ -479,10 +486,9 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                         Notice ladder exhausted — ex parte is available.
                       </span>
                     )}
-                    {/* Hidden on a cancelled case, as every write is. Not on a closed one:
-                        the person is the same person on their other cases, and a wrong
-                        number does not become right because this complaint was closed. */}
-                    {!cancelled && <EditContact caseId={c.id} respondent={r} />}
+                    {/* Hidden on a cancelled case, as every write is, and on a closed one:
+                        the officer corrects a person from an open case that names them. */}
+                    {contactEditable && <EditContact caseId={c.id} respondent={r} />}
                   </li>
                 ))}
               </ul>

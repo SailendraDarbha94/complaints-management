@@ -19,8 +19,8 @@ import { seedCouncilAndOfficer } from '../../test-support/fixtures.js';
  *
  * What these defend: the change goes on the PERSON, never on the Council's register of
  * dentists; it is tidied the way adding a respondent tidies it, so search and the inward-mail
- * matcher still find them; what cannot be right is refused in words; a cancelled case, or a
- * respondent who is not on the case, is refused; and the change is in the audit trail
+ * matcher still find them; what cannot be right is refused in words; a cancelled or closed
+ * case, or a respondent who is not on the case, is refused; and the change is in the audit trail
  * against the case, attributed to the officer, with what it was before.
  */
 
@@ -263,15 +263,76 @@ describe('changing a respondent’s contact details', () => {
     });
   });
 
-  it('is allowed on a closed case: the person is the same person on their other cases', async () => {
+  it('is refused on a closed case, changing nothing, and allowed again once it is reopened', async () => {
+    await asOfficer(async (tx) => {
+      const at = await caseWithDentist(tx, { email: 'before@example.in' });
+      await lifecycle.apply(tx, ctx, {
+        caseFileId: at.caseFileId,
+        event: 'CLOSE',
+        reason: 'Withdrawn by the complainant',
+        closureReason: 'withdrawn',
+      });
+      // Refused before what was typed is looked at: a bad email is not the reason given.
+      for (const email of ['closed@example.in', 'not an email']) {
+        await expect(respondents.updateContact(tx, ctx, contact(at, { email }))).rejects.toThrow(
+          CONTACT_MESSAGES.closed,
+        );
+      }
+      expect((await partyRow(tx, at.partyId)).email).toBe('before@example.in');
+      expect(await contactEvents(tx, at.partyId)).toHaveLength(0);
+      // Never sends the officer to Reopen for a phone number: closing again cannot restore a
+      // committee's closure reason, so the record of how the case ended would be lost.
+      expect(CONTACT_MESSAGES.closed).not.toMatch(/reopen/i);
+      expect(CONTACT_MESSAGES.closed).toMatch(/Nothing was saved/);
+
+      await lifecycle.apply(tx, ctx, {
+        caseFileId: at.caseFileId,
+        event: 'REOPEN',
+        reason: 'Complainant asked to continue',
+      });
+      await expect(
+        respondents.updateContact(tx, ctx, contact(at, { email: 'reopened@example.in' })),
+      ).resolves.toMatchObject({ email: 'reopened@example.in' });
+    });
+  });
+
+  it('is refused on a case whose closing date stands, whatever its state says', async () => {
+    // The two are kept together by REOPEN and the CHECK constraint; this is the belt to
+    // that brace, read the way add() and the assistant read "closed".
     await asOfficer(async (tx) => {
       const at = await caseWithDentist(tx);
-      await tx.execute(sql`
-        UPDATE case_file SET state = 'closed', closed_at = now(), closure_reason = 'withdrawn'
-        WHERE id = ${at.caseFileId}::uuid`);
+      await tx.execute(sql`UPDATE case_file SET closed_at = now() WHERE id = ${at.caseFileId}::uuid`);
       await expect(
-        respondents.updateContact(tx, ctx, contact(at, { email: 'closed@example.in' })),
-      ).resolves.toMatchObject({ email: 'closed@example.in' });
+        respondents.updateContact(tx, ctx, contact(at, { email: 'stale@example.in' })),
+      ).rejects.toThrow(CONTACT_MESSAGES.closed);
+    });
+  });
+
+  it('corrects the person from an open case, and the closed case shows the change', async () => {
+    await asOfficer(async (tx) => {
+      const closed = await caseWithDentist(tx, { email: 'old@example.in' });
+      await lifecycle.apply(tx, ctx, {
+        caseFileId: closed.caseFileId,
+        event: 'CLOSE',
+        reason: 'Settled between the parties',
+        closureReason: 'withdrawn',
+      });
+      // The same person named on a second, open case.
+      const open = await newCase(tx);
+      const again = await respondents.add(tx, ctx, {
+        caseFileId: open.caseFileId,
+        partyId: closed.partyId,
+        fullName: closed.fullName,
+      });
+      expect(again.partyId).toBe(closed.partyId);
+      await expect(
+        respondents.updateContact(
+          tx,
+          ctx,
+          contact({ caseFileId: open.caseFileId, caseRespondentId: again.caseRespondentId }, { email: 'new@example.in' }),
+        ),
+      ).resolves.toMatchObject({ email: 'new@example.in', otherCases: 1 });
+      expect((await partyRow(tx, closed.partyId)).email).toBe('new@example.in');
     });
   });
 

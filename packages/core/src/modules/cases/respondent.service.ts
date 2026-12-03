@@ -88,6 +88,13 @@ export const ADDRESS_LINE_MAX_LENGTH = 200;
 /** What the officer is told when a change of contact details is refused, word for word. */
 export const CONTACT_MESSAGES = {
   notOnCase: 'That dentist is not named on this case. Reload the page and try again.',
+  // Never "reopen it": REOPEN is for a disputed order or a rehearing, and closing again
+  // cannot restore a committee's closure reason - the record of how the case ended would
+  // be lost to correct a phone number.
+  closed:
+    'This case is closed, so the dentist’s contact details cannot be changed from it. ' +
+    'Nothing was saved. Change them from an open case that names them, or when they are ' +
+    'next named on a case.',
   email: 'That is not an email address. Check it, or leave the box empty.',
   phone:
     'That does not look like a phone number. Use 6 to 15 digits; spaces, +, - and ' +
@@ -340,12 +347,20 @@ export class RespondentService {
    * history - so a change made here shows on every case that names them. The answer says
    * how many other cases that is; the form says so before the officer saves.
    *
-   * Refused on a cancelled case, as every write onto one is (case-guard). Allowed on a
-   * closed one: the person is the same person on their other cases, and a wrong phone
-   * number does not become right because one complaint about them was closed.
+   * Refused on a cancelled case, as every write onto one is (case-guard), and on a closed
+   * one, as the officer decided on 2026-12-03: a closed case is finished with, and the case
+   * page offers no Edit there. The person can still be corrected from any open case that
+   * names them, and the change shows on the closed one too, since it is the same person.
    */
   async updateContact(tx: Tx, ctx: EngineContext, input: UpdateContactInput): Promise<RespondentContact> {
     const live = await assertCaseLive(tx, ctx, input.caseFileId);
+    // The row is locked by assertCaseLive, so a close in another tab is either seen here or
+    // waits for this save. Both columns, as add() and the assistant read "closed": REOPEN
+    // clears closed_at, and the CHECK constraint ties state 'closed' to it.
+    const state = await tx.execute<{ closed: boolean }>(sql`
+      SELECT (state = 'closed' OR closed_at IS NOT NULL) AS closed FROM case_file
+      WHERE council_id = ${ctx.councilId}::uuid AND id = ${input.caseFileId}::uuid`);
+    if (state.rows[0]?.closed) throw new ConflictError(CONTACT_MESSAGES.closed);
     const next = this.checkContact(input);
 
     // The respondent must be on THIS case: an id from another case, or another council, is
