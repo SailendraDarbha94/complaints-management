@@ -1,48 +1,184 @@
 /*
- * The register's own palette: the violet-blue of the council's rubber stamp for anything
- * structural, and a seal red reserved strictly for lateness. Semantic colour is never
- * decorative here — if something is red, a party is overdue.
+ * The register's palette, after Apple's Human Interface Guidelines: a light grouped-grey page
+ * with white cards, one accent (system blue) for anything structural, and red reserved
+ * strictly for lateness. Semantic colour is never decorative here - if something is red, a
+ * party is overdue (docs/dashboard-redesign-plan.md 2.5).
+ *
+ * The sixteen colour names (--paper to --moss-soft) are the contract: the whole site refers
+ * to them, and the Case history's print rules (history.css) declare them again, so paper is
+ * immune to their values here. Everything after them is new and never used in history.css.
+ * Contrast figures are WCAG ratios, measured as the plan (2.2, 2.3) records.
  */
 :root {
-  --paper: #f6f5f2;
-  --surface: #ffffff;
-  --surface-sunk: #efeeea;
-  --ink: #191e2b;
-  --ink-2: #4a5163;
-  --ink-3: #767d8e;
-  --rule: #d8d5cd;
-  --rule-soft: #e7e4dd;
-  --stamp: #2f3e8c;
-  --stamp-soft: #e6e8f4;
-  --seal: #a82820;
-  --seal-soft: #f6e5e3;
-  --amber: #8a5a00;
-  --amber-soft: #f6ecd9;
-  --moss: #1f6042;
-  --moss-soft: #e2efe8;
+  color-scheme: light dark;
 
-  --f-body: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Colour: the 16 existing names */
+  --paper: #f2f2f7; /* grouped background (page) */
+  --surface: #ffffff; /* cards */
+  --surface-sunk: #f5f5f7; /* fills inside cards: quote blocks, neutral chips, hover */
+  --ink: #1d1d1f; /* 16.83 on surface, 15.08 on paper */
+  --ink-2: #424245; /* 10.01 / 8.97 */
+  --ink-3: #6e6e73; /* 5.07 on surface, 4.54 on paper: AA for small text */
+  --rule: #d2d2d7; /* separators */
+  --rule-soft: #e5e5ea; /* hairlines inside cards, gridlines */
+  --stamp: #0066cc; /* accent (system blue, text-safe step): 5.57 on surface */
+  --stamp-soft: #e5f0fb; /* accent tint: stamp on it 4.82 */
+  --seal: #d70015; /* red: overdue only, 5.38 on surface */
+  --seal-soft: #fdeceb; /* seal on it 4.71 */
+  --amber: #a35200; /* due today / soon / caution, 5.58 on surface */
+  --amber-soft: #fdf1e1; /* amber on it 5.01 */
+  --moss: #1f7a35; /* done / healthy, 5.39 on surface */
+  --moss-soft: #e6f4ea; /* moss on it 4.75 */
+
+  /* The platform's own typeface: SF Pro on Apple devices, Segoe UI Variable on Windows 11.
+     No download, no flash of a fallback font, works offline; Kannada falls through to the
+     system's Kannada face (plan 2.1). The Public Sans / Plex link stays in the root layout
+     for the Case history, which names those fonts itself. */
+  --f-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, Roboto,
+    'Helvetica Neue', Arial, 'Noto Sans Kannada', 'Nirmala UI', 'Kannada Sangam MN', sans-serif;
+  --f-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  /* Roles that alias or extend the colours (never used in history.css) */
+  --accent: var(--stamp);
+  --accent-fill: #0066cc; /* filled buttons; white on it 5.57 */
+  --on-accent: #ffffff;
+  --field: #ffffff; /* text fields and secondary buttons */
+  --field-border: #86868b; /* text fields, selects, textareas: 3.62 on #fff, 3.25 on --paper (WCAG 1.4.11) */
+  --fill-hover: rgba(0, 0, 0, 0.04);
+  --fill-pressed: rgba(0, 0, 0, 0.08);
+  --nav-active-bg: rgba(0, 102, 204, 0.08); /* over --sidebar-bg-solid = #e2eaf4; --stamp on it 4.59 */
+  --sidebar-bg: rgba(246, 246, 248, 0.82); /* translucent: narrow top bar and menu sheet only */
+  --sidebar-bg-solid: #f6f6f8; /* the wide sidebar; ink-3 on it 4.70 */
+  --sidebar-blur: saturate(180%) blur(20px);
+  --focus-ring: #0066cc;
+  --neutral-chip-bg: #ececf0;
+  --neutral-chip-ink: #424245;
+
+  /* Charts (plan 2.4): an ordinal blue ramp, validated light and dark */
+  --stage-1: #86b6ef;
+  --stage-2: #3987e5;
+  --stage-3: #256abf;
+  --stage-4: #184f95;
+  --stage-5: #0d366b;
+  --stage-ink-1: #0b0b0b;
+  --stage-ink-2: #ffffff;
+  --stage-ink-3: #ffffff;
+  --stage-ink-4: #ffffff;
+  --stage-ink-5: #ffffff;
+  --chart-bar: #2a78d6;
+  --chart-grid: var(--rule-soft);
+  --chart-axis: var(--rule);
+
+  /* Type scale (size / line height; weight in the comment) */
+  --fs-large-title: 34px; /* 700, letter-spacing -0.02em */
+  --lh-large-title: 41px;
+  --fs-title-1: 28px; /* 700 */
+  --lh-title-1: 34px;
+  --fs-title-2: 22px; /* 600 */
+  --lh-title-2: 28px;
+  --fs-title-3: 20px; /* 600 */
+  --lh-title-3: 25px;
+  --fs-headline: 17px; /* 600 */
+  --lh-headline: 22px;
+  --fs-body: 15px; /* 400; dense officer tables */
+  --lh-body: 22px;
+  --fs-callout: 14px;
+  --lh-callout: 20px;
+  --fs-subhead: 13px; /* labels, meta; chips are 12 */
+  --lh-subhead: 18px;
+  --fs-footnote: 12px;
+  --lh-footnote: 16px;
+  --fs-caption: 11px; /* chart axis ticks only */
+  --lh-caption: 13px;
+
+  /* Spacing: 8 pt grid (4 for hairline nudges) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+
+  /* Radii */
+  --r-xs: 4px; /* chart bar caps, tiny swatches */
+  --r-sm: 6px; /* chips */
+  --r-md: 8px; /* buttons, nav items */
+  --r-field: 10px;
+  --r-lg: 12px; /* cards, banners, tooltips */
+  --r-pill: 999px;
+
+  /* Elevation: restrained */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08);
+  --card-border: none;
+  --hairline: 1px solid var(--rule-soft);
+
+  /* Sizes */
+  --hit: 44px;
+  --sidebar-w: 248px;
+  --topbar-h: 52px;
+  --content-max: 1200px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-1: 120ms; /* hover, press */
+  --dur-2: 200ms; /* toggles, tooltips */
+  --dur-3: 240ms; /* the menu sheet */
 }
 
+/* Dark mode has its own chosen values, not an inversion: Apple's dark grouped background
+   with elevated #1c1c1e cards. Shadows are off and cards carry a hairline instead. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #14161c;
-    --surface: #1b1e26;
-    --surface-sunk: #23262f;
-    --ink: #e8e7e3;
-    --ink-2: #a7acb9;
-    --ink-3: #7b808d;
-    --rule: #333741;
-    --rule-soft: #282c35;
-    --stamp: #93a2e8;
-    --stamp-soft: #232842;
-    --seal: #e8837a;
-    --seal-soft: #33211f;
-    --amber: #d9a54b;
-    --amber-soft: #2e2718;
-    --moss: #6fbf95;
-    --moss-soft: #17281f;
+    --paper: #000000;
+    --surface: #1c1c1e;
+    --surface-sunk: #2c2c2e;
+    --ink: #f5f5f7; /* 15.63 on surface */
+    --ink-2: #c7c7cc; /* 10.10 */
+    --ink-3: #98989d; /* 5.93 on surface, 4.85 on sunk */
+    --rule: #38383a;
+    --rule-soft: #2c2c2e;
+    --stamp: #409cff; /* text-safe system blue for dark: 6.01 */
+    --stamp-soft: #0a2540; /* stamp on it 5.49 */
+    --seal: #ff6961; /* 6.03 */
+    --seal-soft: #3a1614; /* 5.71 */
+    --amber: #ff9f0a; /* 8.28 */
+    --amber-soft: #3a2a0c; /* 6.74 */
+    --moss: #30d158; /* 8.42 */
+    --moss-soft: #10301a; /* 7.12 */
+
+    --accent-fill: #0071e3; /* white on it 4.70 */
+    --field: #2c2c2e;
+    --field-border: #7c7c80; /* 4.09 on the #1c1c1e card, 3.35 against the #2c2c2e field fill */
+    --fill-hover: rgba(255, 255, 255, 0.06);
+    --fill-pressed: rgba(255, 255, 255, 0.1);
+    --nav-active-bg: rgba(64, 156, 255, 0.16); /* over #161618 = #1d2b3d; --stamp on it 5.06 */
+    --sidebar-bg: rgba(28, 28, 30, 0.78);
+    --sidebar-bg-solid: #161618;
+    --focus-ring: #409cff;
+    --neutral-chip-bg: #2c2c2e;
+    --neutral-chip-ink: #c7c7cc;
+
+    --stage-1: #184f95;
+    --stage-2: #256abf;
+    --stage-3: #3987e5;
+    --stage-4: #86b6ef;
+    --stage-5: #b7d3f6;
+    --stage-ink-1: #ffffff;
+    --stage-ink-2: #ffffff;
+    --stage-ink-3: #ffffff;
+    --stage-ink-4: #0b0b0b;
+    --stage-ink-5: #0b0b0b;
+    --chart-bar: #3987e5;
+
+    --shadow-1: none;
+    --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --card-border: 1px solid rgba(255, 255, 255, 0.08);
   }
 }
 
@@ -63,6 +199,80 @@ body {
   font-size: 15px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+}
+
+/* One focus ring everywhere, in the accent, for keyboard focus. Nothing sets outline: none. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/*
+ * .ui: the restyled website. It is on the frame's wrapper (every signed-in page) and on the
+ * <main> of the sign-in and notice pages, and never on the Case history pages, so nothing
+ * scoped here can reach paper (plan 4.1 rule 4). The body rule above stays as it is, for the
+ * same reason. Element defaults use :where(.ui), which adds no specificity: a default here
+ * never outranks a component's own class rule, wherever either is written.
+ */
+.ui {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  accent-color: var(--stamp);
+}
+
+:where(.ui) a {
+  color: var(--stamp);
+  text-underline-offset: 0.15em;
+}
+
+:where(.ui) h1,
+:where(.ui) h2,
+:where(.ui) h3 {
+  color: var(--ink);
+  font-family: var(--f-body);
+}
+:where(.ui) h1 {
+  font-size: var(--fs-large-title);
+  line-height: var(--lh-large-title);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+:where(.ui) h2 {
+  font-size: var(--fs-title-2);
+  line-height: var(--lh-title-2);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+:where(.ui) h3 {
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+}
+
+:where(.ui) table {
+  border-collapse: collapse;
+}
+:where(.ui) th {
+  text-align: start;
+}
+
+/* Controls take the page's type, not the browser's 13 px system font. */
+:where(.ui) input,
+:where(.ui) select,
+:where(.ui) textarea,
+:where(.ui) button {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.ui) code,
+:where(.ui) pre {
+  font-family: var(--f-mono);
+  font-size: 0.92em;
+}
+:where(.ui) pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .shell {
@@ -402,10 +612,11 @@ body {
   font-size: 14px;
   font-weight: 600;
   padding: 10px 14px;
-  border: 1px solid var(--stamp);
+  border: 1px solid var(--accent-fill);
   border-radius: 4px;
-  background: var(--stamp);
-  color: #fff;
+  /* The fill, not the text blue: white on dark mode's text-safe #409cff is only 2.6:1. */
+  background: var(--accent-fill);
+  color: var(--on-accent);
   cursor: pointer;
 }
 
@@ -512,6 +723,12 @@ body:has(.nav-progress.active) {
   }
   .nav-progress::before {
     animation-duration: 2.4s;
+  }
+  /* Every transition of the restyle (hover, toggles, tooltips, the menu sheet) is instant. */
+  .ui *,
+  .ui *::before,
+  .ui *::after {
+    transition-duration: 0ms !important;
   }
 }
 

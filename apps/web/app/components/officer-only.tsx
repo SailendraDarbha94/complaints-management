@@ -26,7 +26,7 @@ export async function officerOnly(): Promise<
 
 function NotForThisWebsite({ signedInAs, notice, name }: { signedInAs: string; notice: string; name: string }) {
   return (
-    <main className="shell signin-shell">
+    <main className="shell signin-shell ui">
       <header className="masthead">
         <div>
           <span className="council">Karnataka State Dental Council</span>

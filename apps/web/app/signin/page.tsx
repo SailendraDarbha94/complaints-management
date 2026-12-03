@@ -13,7 +13,7 @@ export default function SignInPage() {
   const mode = process.env.AUTH_DRIVER === 'supabase' ? 'password' : 'code';
 
   return (
-    <main className="shell signin-shell">
+    <main className="shell signin-shell ui">
       <header className="masthead">
         <div>
           <span className="council">Karnataka State Dental Council</span>

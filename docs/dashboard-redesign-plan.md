@@ -495,7 +495,8 @@ Base rules added beside the tokens:
 
 - `:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }` on everything. The browser default ring no longer has to stand in; nothing sets `outline: none`.
 - `accent-color: var(--stamp)` on `.ui` (see 4.1).
-- `@media (prefers-reduced-motion: reduce)` keeps the existing spinner and progress-bar slowdown and adds `transition-duration: 0ms` to every new transition (sidebar sheet, hover, tooltip, segmented control).
+- `@media (prefers-reduced-motion: reduce)` keeps the existing spinner and progress-bar slowdown and adds `transition-duration: 0ms` to every new transition (sidebar sheet, hover, tooltip, segmented control). As built (step 3), that is one rule in the existing reduced-motion block: `.ui *, .ui *::before, .ui *::after { transition-duration: 0ms !important; }`, so it covers every transition the restyle adds without listing them, and never reaches the history pages.
+- As built (step 3): `.ui { font-size: var(--fs-body); line-height: var(--lh-body); accent-color: var(--stamp); }`, then the element defaults of 4.1 rule 4 under `:where(.ui)`: links in `--stamp`; `h1` / `h2` / `h3` at the large-title, title-2 and headline sizes (type only: margins are left to each page); `table` collapsed with `th` aligned to the start; `input`, `select`, `textarea` and `button` take `font: inherit; color: inherit`; `code` and `pre` in `--f-mono` at 0.92em, `pre` wrapping.
 
 ### 2.4 Chart palette and validator output
 
@@ -894,14 +895,14 @@ The bug numbers are from the code survey.
    - `.shell` and `.shell-wide`: change only `max-width`, `margin` and `padding`. Keep single-class specificity. Never add `display`, `grid`, `position`, `transform` or similar.
    - `.mono`: unchanged.
    - `.banner`, `.banner-ok`, `.banner-bad`, `.banner-demo`, `.tag`: base rules unchanged. Their new look is written as `.ui .banner`, `.ui .banner-ok`, … overrides. The refusal banners on the history pages get a matching look on screen only, through `@media screen { .history .banner … }` in screens.css.
-4. **The `.ui` scope.** `.ui` is on the framed wrapper and on the `<main>` of `/signin` and of the notice page. Any element-level rule (`a`, `h1`-`h3`, `p`, `table`, `th`, `td`, `input`, `select`, `textarea`, `button`, `code`, `pre`) and the new body typography (`font-size: var(--fs-body); line-height: var(--lh-body)`) are written under `.ui`. The history pages never carry `.ui`, so these rules can never reach paper.
+4. **The `.ui` scope.** `.ui` is on the framed wrapper and on the `<main>` of `/signin` and of the notice page. Any element-level rule (`a`, `h1`-`h3`, `p`, `table`, `th`, `td`, `input`, `select`, `textarea`, `button`, `code`, `pre`) and the new body typography (`font-size: var(--fs-body); line-height: var(--lh-body)`) are written under `.ui`. The history pages never carry `.ui`, so these rules can never reach paper. As built (step 3), the element rules are written `:where(.ui) a`, `:where(.ui) h1` and so on: `:where()` adds no specificity, so an element default (0,0,1) never outranks a component's own class rule such as `.button-link` or `.masthead h1`, whichever file or position either is in. `.ui` itself (the body typography and `accent-color`) is a plain class.
 5. **Everything else is rewritten in place** in globals.css and screens.css, keeping each rule's selector: panels, chips, tables, timeline, forms, actions, RTI, assistant, crumbs, spinner, link-button, form-error and so on. Some of those classes appear on history pages (`.crumbs`, `.action`, `.action-buttons`, `.form-error`, `.link-button`, `.spinner`), but they sit in the screen-only `.history-controls` and crumbs, and history.css hides them in print (lines 506-510). Changing them alters only the history page's screen controls, which is intended.
 6. **Never edit `history.css`** or any existing `@media print` block. The two new print blocks are listed in 3.8.
 7. **Fix the hard-coded width** at `screens.css:1087-1093`, `max-width: calc(100vw - 96px)`. The sidebar is not the reason (that rule only applies below 940 px, where there is no sidebar); the reason is that its 96 px hard-codes today's shell, panel and cell paddings, all of which the restyle changes. And `max-width: 100%` would not do: in a horizontally scrolling table a percentage resolves against the cell, which is as wide as the table, so the letter would overflow again. Instead:
    - `.table-scroll:has(> .letters-table) { container-type: inline-size; }`, which makes the letters table's own scroll box the reference width. (Not every `.panel-body`: there are about 40, and inline-size containment would collapse any that sit in a shrink-to-fit context.)
    - `.letters-table .letter-text-row .rti-letter { position: sticky; left: 0; max-width: calc(100cqi - 2 × <the new cell padding>); }`, inside `@container app (max-width: 899px)`, the same condition that makes the case grid one column (rule 11). Keep `left: 0`.
    - Neither class appears on the history pages.
-8. **Dark mode:** shadows are off and cards get a hairline border (`--card-border`); every soft/strong pair was measured above. Replace the hard-coded `#fff` on filled buttons (globals.css:408; screens.css:455, 565, 835, 1301) with `var(--on-accent)` on `var(--accent-fill)`.
+8. **Dark mode:** shadows are off and cards get a hairline border (`--card-border`); every soft/strong pair was measured above. Replace the hard-coded `#fff` on filled buttons (globals.css:408; screens.css:455, 565, 835, 1301) with `var(--on-accent)` on `var(--accent-fill)`. As built, the sign-in submit (globals.css, `.signin-form button[type='submit']`) was switched in step 3, because step 3's sign-in check runs in dark mode and white on the dark `--stamp` (#409cff) is only 2.6:1; its other sign-in restyling stays in step 7. The screens.css four are step 8.
 9. **Hit targets:**
    - `.action`, `.button-link`, `.button-strong`, the sign-in submit and the Log out button get `min-height: var(--hit)`.
    - Compact inline controls (`.row-actions button`, `.row-decide`, `.link-button`, `.letter-toggle`) stay visually 32 px but get `position: relative` and a transparent `::after { inset: -6px }`, so the hit area is 44 px.
@@ -1019,6 +1020,8 @@ Nobody signs in as the officer.
 4. Use invented data only: names like "Test Complainant A" and case numbers like "KSDC/2026/0001". Include an empty dashboard and a crowded one (all five slices, a 12-month run with a tall month, eight attention rows and "and 5 more").
 5. **Delete** `zz-preview.test.ts` and `public/zz-preview/` before committing. `git status` must show neither.
 
+As built (step 3), in the build sessions that may not start servers or drive the browser pane: the officer's own dev server on port 3000 serves `public/zz-preview/`, and headless Chrome takes the screenshots (`--headless=new --hide-scrollbars --window-size=W,H --screenshot=…`, through PowerShell `Start-Process -Wait`). Headless flags do not switch `prefers-color-scheme`, so the dark preview is a second file with the contents of every `@media (prefers-color-scheme: dark)` block appended, unwrapped, after all styles. Headless Chrome also lays a page out at least 500 px wide whatever `--window-size` says, so a 375 px preview is taken through a wrapper page that holds the page in a 375×812 `<iframe>` (screenshot at 500×812); viewport and container queries then see 375 px.
+
 ### 5.4 Print regression
 
 The printed copies must be identical. This builds on the method in the project memory: headless Chrome PDF plus a pdf.js page, and never open a `.pdf` URL in the pane.
@@ -1028,6 +1031,14 @@ The printed copies must be identical. This builds on the method in the project m
 3. **After each CSS step**, render the same fixtures from the working tree, **wrapped exactly as the new root layout wraps them** (`<div class="app"><div class="app-main">…`), and print to `after-<n>.pdf`.
 4. A throwaway `apps/web/public/zz-preview/pdf-compare.html` loads pdf.js 3.11.174 from cdnjs, renders both PDFs page by page to canvases at 2×, and compares the pixel data. The PDFs are copied into `public/zz-preview/` for the dev server to serve. The page writes "identical: N pages" or the first differing page and pixel count. Read it with `get_page_text`. Delete it afterwards.
 5. Accept only "identical", except for the refusal fixture: its banner is frozen too (4.1 rule 3), so it should also be identical.
+
+As built (step 3):
+- The baseline CSS came from `git show 7029638:<path>` into a scratch folder (not `git stash` or a worktree, which would disturb other sessions' work in the tree). The fixtures are rendered once to body markup, because the history files are protected; a small script inlines whichever CSS is being tested. The kit (baseline PDFs, fixtures, scripts and a README saying how to run it) is kept outside the repository, in the build session's scratchpad `print-baseline/` folder.
+- The fixtures carry the screen furniture the real pages have (crumbs, the copy controls, the issue form, the issued copy's facts and Print button), since print must hide all of it: (1) office copy with complaint and letters in full, 7 pages, with Kannada; (2) committee copy with a question, 3 pages; (3) issued copy from the golden `frozen-committee.json`, 2 pages; (4) the "Not printed" refusal, 1 page.
+- Each after-run is printed twice: as is, and with every dark block forced on. Both must be identical to the light baseline (history.css's print block forces light).
+- The verdict is read with headless Chrome `--dump-dom --virtual-time-budget`. pdf.js must then render with `intent: 'print'` (display intent continues by `requestAnimationFrame`, which headless virtual time never runs, so the page stalls part-way), with the worker loaded on the page and `disableFontFace: true`.
+- The check was shown to be sensitive: adding `letter-spacing: 0.01em` to the printed section titles made fixtures 1-3 differ by 11,000-15,000 pixels on page 1.
+- Base and after PDF bytes (dates aside) differ only in tagged-PDF structure IDs, because the wrapper adds two elements; the drawing is identical.
 
 ---
 
@@ -1047,6 +1058,7 @@ Each step is for one builder, ends green on its own, and is committed separately
    - Take the baseline PDFs (5.4 step 1) *first*.
    - Then replace the token values (2.2, 2.3), add the new tokens, the font stack, the focus ring, `color-scheme`, the `.ui` typography and element rules, and add `ui` to the sign-in and notice `<main>`.
    - *Done when* the PDF comparison is identical and the sign-in preview (5.3) looks right in light and dark.
+   - As built: also the sign-in submit's fill (4.1 rule 8), and the element rules under `:where(.ui)` (4.1 rule 4).
 4. **Navigation logic, Log out and the Archive.**
    - Add `app/archive/page.tsx`, `case-split.ts` with its test, and `cases/case-table.tsx` (with the `archive` prop) and its test. The Cases page shows Open only, with the Archive sentence and the "No open cases" empty state. A closed case's crumbs lead to the Archive. The Archive comes first in this step so that `/archive` is a real typed route before anything links to it.
    - Add `lib/nav.ts` with its test (including `/archive`, no cast).
