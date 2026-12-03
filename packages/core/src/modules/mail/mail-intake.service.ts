@@ -2536,16 +2536,20 @@ export class MailIntakeService {
   ): Promise<number> {
     const live = await this.followups.liveForCase(tx, ctx, caseFileId);
     const answerable = live.filter((f) => ANSWERED_BY_A_REPLY.includes(f.stage as FollowupStage));
+    let answered = 0;
     for (const f of answerable) {
-      await this.followups.satisfy(tx, ctx, {
+      // IfLive: a reminder marked done in another tab since the read above is left as it is,
+      // rather than refusing - and rolling back - the filing.
+      const done = await this.followups.satisfyIfLive(tx, ctx, {
         followUpId: f.id,
         // NOT contactEventId: that column is a foreign key to contact_event, and passing a
         // correspondence id there raises a constraint violation and rolls the whole
         // filing back.
         note: `Answered by mail filed from the tray (${mailMessageId}).`,
       });
+      if (done) answered++;
     }
-    return answerable.length;
+    return answered;
   }
 
   private async find(tx: Tx, ctx: EngineContext, id: string) {

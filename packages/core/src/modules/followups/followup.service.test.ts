@@ -688,6 +688,36 @@ describe('satisfying and dismissing', () => {
     });
   });
 
+  it('lets the software mark done only what is still live, without refusing what has ended', async () => {
+    // Filing a reply, or entering a despatch number, marks done the reminders it has just
+    // read as live. One that ended in between (Done in another tab, the case closed) must
+    // not roll back the filing: it is left exactly as it ended, and the answer is false.
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const caseId = await makeCase(tx);
+      const open = (dedupeSuffix: string) =>
+        svc.open(tx, ctx, { stage: 'ad_hoc', caseFileId: caseId, waitingOnKind: 'council_officer', dedupeSuffix }, DAY0);
+      const ended = await open('ended');
+      await svc.satisfy(tx, ctx, { followUpId: ended.id, note: 'Done by hand' });
+      const before = (
+        await tx.execute(sql`SELECT status::text AS status, satisfied_at, resolution_note
+                             FROM follow_up WHERE id = ${ended.id}::uuid`)
+      ).rows[0];
+
+      expect(await svc.satisfyIfLive(tx, ctx, { followUpId: ended.id, note: 'Answered by mail' })).toBe(false);
+      expect(
+        (
+          await tx.execute(sql`SELECT status::text AS status, satisfied_at, resolution_note
+                               FROM follow_up WHERE id = ${ended.id}::uuid`)
+        ).rows[0],
+      ).toEqual(before);
+
+      const snoozed = await open('snoozed');
+      await svc.snooze(tx, ctx, { followUpId: snoozed.id, until: '2026-10-15' });
+      expect(await svc.satisfyIfLive(tx, ctx, { followUpId: snoozed.id, note: 'Answered by mail' })).toBe(true);
+      expect(await svc.liveForCase(tx, ctx, caseId)).toEqual([]);
+    });
+  });
+
   it('supersedes the right stages when a case moves on', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const caseId = await makeCase(tx);

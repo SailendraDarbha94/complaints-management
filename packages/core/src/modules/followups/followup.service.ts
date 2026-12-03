@@ -257,6 +257,22 @@ export class FollowupService {
     ctx: EngineContext,
     args: { followUpId: string; contactEventId?: string | null; note?: string | null },
   ): Promise<void> {
+    if (!(await this.satisfyIfLive(tx, ctx, args))) throw new ConflictError(ENDED_REFUSAL);
+  }
+
+  /**
+   * satisfy() for the software's own callers - filing a reply from the tray, entering a
+   * despatch number - which mark done the reminders they have just read as live. One that
+   * ended a moment earlier (Done pressed in another tab, the case closed) is not done a
+   * second time and is not an error: refusing would roll back the whole filing or despatch
+   * entry it is part of, over a reminder that no longer needs anything. True when it was
+   * live and is now done.
+   */
+  async satisfyIfLive(
+    tx: Tx,
+    ctx: EngineContext,
+    args: { followUpId: string; contactEventId?: string | null; note?: string | null },
+  ): Promise<boolean> {
     const rows = await tx
       .update(followUp)
       .set({
@@ -274,7 +290,7 @@ export class FollowupService {
         ),
       )
       .returning({ id: followUp.id });
-    if (rows.length === 0) throw new ConflictError(ENDED_REFUSAL);
+    return rows.length > 0;
   }
 
   /**

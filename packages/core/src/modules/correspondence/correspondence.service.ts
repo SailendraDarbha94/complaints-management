@@ -462,7 +462,9 @@ export class CorrespondenceService {
         AND status IN ('open','snoozed')
     `);
     for (const f of live.rows) {
-      await this.followups.satisfy(tx, ctx, {
+      // IfLive: one ended since the read above is left as it is, not a reason to refuse the
+      // despatch number.
+      await this.followups.satisfyIfLive(tx, ctx, {
         followUpId: f.id,
         note: `Dispatch no. ${args.despatchNo}`,
       });
