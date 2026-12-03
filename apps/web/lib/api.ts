@@ -93,6 +93,44 @@ export interface TodayResponse {
   ticker: { lastSuccessAt: string | null; stale: boolean; hoursSince: number | null };
 }
 
+/**
+ * GET /v1/dashboard: the landing page's numbers (@ksdc/core's dashboard(), plus the
+ * reminder job's health, as on Follow-ups). Hand-written to mirror core, like the rest of
+ * this file.
+ */
+export interface DashboardTiles {
+  openCases: number;
+  onHold: number;
+  casesAwaitingReply: number;
+  respondentsAwaitingReply: number;
+  rtiPending: number;
+  rtiDueWithin7: number;
+  rtiPastDue: number;
+  closedThisYear: number;
+  mailWaiting: number;
+  mailUnconfirmed: number;
+  /** From the Follow-ups queue's own summary. */
+  overdue: number;
+  dueToday: number;
+  needsDecision: number;
+  snoozedOverdue: number;
+}
+
+export interface Dashboard {
+  /** The council's calendar day, 'YYYY-MM-DD'. Never the browser's. */
+  today: string;
+  /** 1 April of today's financial year. */
+  yearStart: string;
+  tiles: DashboardTiles;
+  /** Every open state, lifecycle order, zeros kept. */
+  byStage: Array<{ state: string; label: string; count: number }>;
+  /** Exactly 12, 'YYYY-MM', oldest first, ending with the current month. */
+  byMonth: Array<{ month: string; count: number }>;
+  /** Needs a decision, overdue and due today, in Follow-ups' order; at most 8 items. */
+  needsAttention: { total: number; items: QueueItem[] };
+  ticker: TodayResponse['ticker'];
+}
+
 export interface Session {
   user: { id: string; email: string; name: string };
   council: { councilId: string; role: string };
@@ -444,6 +482,10 @@ async function get<T>(path: string): Promise<T> {
 
 export function fetchToday(): Promise<TodayResponse> {
   return get<TodayResponse>('/queue');
+}
+
+export function fetchDashboard(): Promise<Dashboard> {
+  return get<Dashboard>('/dashboard');
 }
 
 export function fetchSession(): Promise<Session> {

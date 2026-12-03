@@ -841,7 +841,7 @@ const items = queue.byUrgency
 return { total: items.length, items: items.slice(0, opts.attentionLimit ?? 8) };
 ```
 
-Export from `packages/core/src/index.ts`: `dashboard`, `type Dashboard`, `type DashboardTiles`, `type TodayQueue`. Then rebuild core (`pnpm --filter @ksdc/core build`), because web consumes `dist`.
+Export from `packages/core/src/index.ts`: `dashboard`, `type Dashboard`, `type DashboardTiles`, `type TodayQueue`, and (as built) the row types `type DashboardStage` and `type DashboardMonth`, named so `byStage` and `byMonth` are not anonymous. Then rebuild core (`pnpm --filter @ksdc/core build`), because web consumes `dist`.
 
 **Web side.** In `apps/web/lib/api.ts`:
 - A hand-written `Dashboard` interface mirroring the above, plus `ticker: TodayResponse['ticker']` and reusing `QueueItem`.
@@ -951,7 +951,9 @@ Delete the dotted and dashed separators, the 2-4 px coloured left bars (replace 
 - **Setup:**
   - A fresh council UUID **per `it`**, because `withCouncil` commits and counts are council-wide. Use `seedCouncilAndOfficer` in each test's own `withCouncil`, plus one `otherCouncil` seeded with a case of every kind, to prove isolation.
   - `ctx = { councilId, userId, config: KSDC_CONFIG }`, and `today = '2026-12-03'` passed explicitly.
-  - Build rows through the real services (`intake.create`, `lifecycle.apply`, `lifecycle.cancel`, `rti.receive`, `mail.ingest`) and through `makeCaseFile` / `makeRespondent`.
+  - Build rows through the real services (`intake.create`, `lifecycle.apply`, `lifecycle.cancel`, `rti.receive`, `rti.close`, `mail.ingest`, `mail.fileOnCase`, `mail.dismiss`) and through `makeCaseFile` / `makeRespondent`.
+  - As built, three things are set on the row with SQL, each because the service path is another test's business: an RTI's `reply_despatched_on` (recording a reply as sent needs a decision and a composed letter first), a message's `sender_check = 'unverified'` (the test council has no sender list, so ingest leaves it NULL), and the 205 bulk unfiled messages that prove the count is not capped at the tray's 200. `makeCaseFile` cannot insert a `closed` row (the `case_file_closed_needs_reason` check), so closed cases are always closed through `lifecycle.apply`.
+  - The test council's config sets `intakeSenders: []`, as `mail-intake.service.test.ts` does, so test messages are not set aside on arrival.
 - **Cases:**
   1. **Cancelled excluded everywhere.** An open case, a closed case and a cancelled case give open 1, closedThisYear 1, a byStage total of 1, and the cancelled case appears in no month.
   2. **On hold.** A held case counts in openCases and onHold, and in its stage.

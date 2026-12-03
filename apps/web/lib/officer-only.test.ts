@@ -130,6 +130,7 @@ const MUST_BE_OFFICER_ONLY = [
   'intake:GET',
   'intake/[id]:GET',
   'queue:GET',
+  'dashboard:GET', // the landing page: the officer's working state, and the queue's own rows
   'register:GET',
   'register/export.csv:GET',
   'rti:GET',
