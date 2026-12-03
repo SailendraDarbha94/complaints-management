@@ -45,8 +45,6 @@ export default async function RtiFilePage({ params }: { params: Promise<{ id: st
   return (
     <main className="shell shell-wide">
       <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
         <PendingLink href="/rti">RTI</PendingLink>
         <span aria-hidden="true">/</span>
         <span className="here">{r.rti_no}</span>
@@ -183,8 +181,10 @@ export default async function RtiFilePage({ params }: { params: Promise<{ id: st
                   </dd>
                 </div>
               </dl>
+              {/* Amber, as the list's "48 hours" chip is: urgent, not late. Red is kept for
+                  a period that has run out (the clock and its warnings above). */}
               {r.life_or_liberty && (
-                <div className="rti-warn grave">
+                <div className="rti-warn">
                   Accepted as a life-or-liberty request, so the reply was due within
                   forty-eight hours. Reason recorded: {r.life_or_liberty_reason}
                 </div>

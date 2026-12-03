@@ -20,8 +20,6 @@ export default async function NewRtiPage() {
   return (
     <main className="shell">
       <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
         <PendingLink href="/rti">RTI</PendingLink>
         <span aria-hidden="true">/</span>
         <span className="here">New</span>

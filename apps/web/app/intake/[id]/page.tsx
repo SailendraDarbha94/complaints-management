@@ -140,8 +140,6 @@ export default async function MessagePage({
   return (
     <main className="shell shell-wide">
       <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
         <PendingLink href="/intake">Inward mail</PendingLink>
         <span aria-hidden="true">/</span>
         <span className="here">{what}</span>
@@ -213,9 +211,10 @@ export default async function MessagePage({
         </div>
       )}
       {/* Its own note, written on arrival, begins by saying the same thing and goes on to say
-          which case it quoted, if any - so while it waits, the note is the warning. */}
+          which case it quoted, if any - so while it waits, the note is the warning. Amber, as
+          its chip in the tray is: a caution, not lateness, and red means a party is overdue. */}
       {unconfirmed && (
-        <div className="rti-warn grave" role="status">
+        <div className="rti-warn" role="status">
           <strong>{UNCONFIRMED_SENDER_LABEL}.</strong>{' '}
           {m.status === 'unfiled' && m.suggestion_note ? m.suggestion_note : UNCONFIRMED_SENDER_TEXT}
         </div>
@@ -273,7 +272,7 @@ export default async function MessagePage({
                     <tbody>
                       {data.attachments.map((a) => (
                         <tr key={a.id} className={a.skipped_reason && !a.document_id ? 'withdrawn' : undefined}>
-                          <td>{a.filename}</td>
+                          <td className="wrap">{a.filename}</td>
                           <td className="num mono">{readableSize(a.size_bytes)}</td>
                           <td>
                             {a.document_id && a.document_status === 'misfiled_withdrawn' ? (

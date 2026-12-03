@@ -37,6 +37,64 @@
   color: var(--ink-2);
 }
 
+/*
+ * A segmented control: Inward mail's Waiting / Filed / Set aside and the assistant's months.
+ * The same links and the same addresses as the crumb row it was (the markup only adds
+ * `tabs`), drawn as segments in a grey track with the one on screen raised. The slashes
+ * between them are hidden. Each segment looks 32 px tall; a clear ::after makes it 44 px to
+ * press (plan 1.4, 4.1 rule 9).
+ */
+.crumbs.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 20px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill-pressed);
+}
+.crumbs.tabs > [aria-hidden='true'] {
+  display: none;
+}
+.crumbs.tabs a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 7px;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.crumbs.tabs a::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.crumbs.tabs a:hover,
+.crumbs.tabs a:focus-visible {
+  text-decoration: none;
+  background: var(--fill-hover);
+}
+.crumbs.tabs a.here {
+  background: var(--field);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  font-weight: 600;
+}
+@media (forced-colors: active) {
+  .crumbs.tabs a.here {
+    outline: 1px solid CanvasText;
+  }
+}
+
 .shell-wide {
   max-width: 1400px;
 }
@@ -451,8 +509,26 @@ a.meta {
 .panel > .table-scroll .inner-table :is(th, td):last-child {
   padding-right: 20px;
 }
+/*
+ * On a narrow content area a list that is the whole card (Cases, the Archive, RTI) scrolls
+ * sideways inside its card rather than crushing every column to a word a line: each cell
+ * keeps to one line, except the grievance, which wraps at a readable width.
+ */
+@container app (max-width: 599px) {
+  .panel > .table-scroll > .inner-table :is(th, td) {
+    white-space: nowrap;
+  }
+  .panel > .table-scroll > .inner-table .grievance {
+    white-space: normal;
+    min-width: 16em;
+  }
+}
 .inner-table .num {
   text-align: right;
+}
+/* "471 KB", "75%": a number and its unit stay on one line. */
+.inner-table td.num {
+  white-space: nowrap;
 }
 .inner-table tr.withdrawn td {
   opacity: 0.55;
@@ -482,6 +558,12 @@ a.meta {
 .link-like {
   color: var(--stamp);
   font-size: var(--fs-callout);
+  text-decoration: none;
+}
+a.link-like:hover,
+a.link-like:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 /* ── Timeline ─────────────────────────────────────────────────────────── */
@@ -552,7 +634,8 @@ a.meta {
 .action-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 8px 16px;
 }
 
 /* Bordered buttons, 44 px tall: the case's events, and every form's buttons. */
@@ -634,6 +717,26 @@ button[type='submit']:disabled,
   padding-top: 16px;
   border-top: 1px solid var(--rule-soft);
   max-width: 44rem;
+}
+
+/* A form that is the whole of its card's body (the message page's side panels): no rule
+   above it, since the card's title is already there. */
+.panel-body > .action-form:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+/* A label above its box, rather than around it: the box takes the column's width. */
+.action-form > div > label:not(.checkbox) {
+  display: block;
+  margin-bottom: 6px;
+}
+.action-form > div > :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  width: 100%;
+}
+/* The form's gap spaces its lines; a hint or a warning adds none of its own. */
+.action-form > :is(.rti-hint, .rti-warn) {
+  margin: 0;
 }
 
 .compose-pick,
@@ -767,6 +870,81 @@ label.checkbox input {
 }
 .button-strong:hover:not(:disabled) {
   background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), var(--accent-fill);
+}
+
+/*
+ * A form's own buttons where the markup gives them no class (the RTI forms, "Put it back in
+ * the tray", the council copy's choices): bordered and 44 px like .action, and a form's
+ * submit in the row is the filled one. Classed buttons (.action, .link-button) keep theirs.
+ */
+.action-row > button:not([class]),
+.action-buttons > button[type='button']:not([class]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
+  padding: 0 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--field);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: var(--fs-body);
+  line-height: 20px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.action-row > button:not([class]):hover:not(:disabled),
+.action-buttons > button[type='button']:not([class]):hover:not(:disabled) {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--field);
+}
+.action-row > button[type='submit']:not([class]) {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.action-row > button[type='submit']:not([class]):hover:not(:disabled) {
+  background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), var(--accent-fill);
+}
+.action-row > button:not([class]):disabled,
+.action-buttons > button[type='button']:not([class]):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* "Change the decision", "Add a ground", "Cancel" on the RTI pages: a text button, as
+   .link-button is, 32 px to look at and 44 px to press. */
+button.link-like {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--stamp);
+  text-align: left;
+  font-family: var(--f-body);
+  font-size: var(--fs-callout);
+  font-weight: 500;
+  cursor: pointer;
+}
+button.link-like::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+button.link-like:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+button.link-like:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .form-note {
@@ -923,10 +1101,16 @@ label.checkbox input {
 
 /* ── Register ─────────────────────────────────────────────────────────── */
 
+/*
+ * The book, every column, one row per case: a wide card that scrolls both ways inside
+ * itself, its header row held at the top while the rows pass under it. The header is the
+ * card's own white, so it reads as no fill at all.
+ */
 .register-scroll {
-  border: 1px solid var(--rule);
-  border-radius: 5px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-1);
   max-height: 74vh;
   overflow: auto;
 }
@@ -934,7 +1118,9 @@ label.checkbox input {
 .register-table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .register-table th {
@@ -942,28 +1128,36 @@ label.checkbox input {
   top: 0;
   z-index: 1;
   text-align: left;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--ink-3);
-  background: var(--surface-sunk);
-  padding: 9px 12px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--surface);
+  padding: 12px;
   border-bottom: 1px solid var(--rule);
 }
 .register-table td {
-  padding: 8px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--rule-soft);
   vertical-align: top;
   max-width: 34ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.register-table :is(th, td):first-child {
+  padding-left: 20px;
+}
+.register-table :is(th, td):last-child {
+  padding-right: 20px;
+}
+.register-table tbody tr:last-child td {
+  border-bottom: none;
+}
 .register-table .num {
   text-align: right;
 }
 .register-table tbody tr:hover td {
-  background: var(--surface-sunk);
+  background: var(--fill-hover);
 }
 
 /*
@@ -1051,7 +1245,8 @@ label.checkbox input {
   gap: 8px;
 }
 
-.row-actions button {
+.row-actions button,
+.row-actions > a.link-button {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1069,12 +1264,14 @@ label.checkbox input {
   transition: background-color var(--dur-1) var(--ease);
 }
 .row-actions button::after,
+.row-actions > a.link-button::after,
 .row-decide::after {
   content: '';
   position: absolute;
   inset: -6px -4px;
 }
-.row-actions button:hover:not(:disabled) {
+.row-actions button:hover:not(:disabled),
+.row-actions > a.link-button:hover {
   background: linear-gradient(var(--fill-pressed), var(--fill-pressed)), var(--neutral-chip-bg);
 }
 .row-actions button:disabled {
@@ -1181,69 +1378,121 @@ label.checkbox input {
 /* ── RTI ────────────────────────────────────────────────────────────────────
  *
  * One rule governs the colour on these screens: red means a statutory period has run
- * out, amber means it is about to. Nothing else on an RTI screen is allowed to be red,
- * because the officer has to be able to read the colour without reading the words.
+ * out, amber means it is about to, or that something is urgent or needs fixing. Nothing
+ * else on an RTI screen is allowed to be red, because the officer has to be able to read
+ * the colour without reading the words (plan 2.5).
  */
 
+/*
+ * The statutory clock: a tile at the top of the file. The due date large, led by a dot in
+ * the clock's colour; beside or under it, the days left in that colour - the accent while
+ * there is time, amber within a week, red once the period has run out. Soon and late tint
+ * the whole tile, as a banner is tinted.
+ */
 .rti-clock {
+  --clock: var(--stamp);
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 22px;
-  padding: 16px 18px;
-  border: 1px solid var(--rule);
-  border-left: 4px solid var(--stamp);
-  border-radius: 6px;
+  gap: 4px 24px;
+  padding: 16px 20px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  margin-bottom: 18px;
+  box-shadow: var(--shadow-1);
+  margin-bottom: 20px;
 }
 
 .rti-clock.is-soon {
-  border-left-color: var(--amber);
+  --clock: var(--amber);
+  background: var(--amber-soft);
 }
 
 .rti-clock.is-late {
-  border-left-color: var(--seal);
+  --clock: var(--seal);
   background: var(--seal-soft);
 }
 
 .rti-clock .due {
-  font-size: 1.45rem;
+  font-size: var(--fs-title-1);
+  line-height: var(--lh-title-1);
   font-weight: 700;
   letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.rti-clock .due::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 12px;
+  border-radius: 50%;
+  background: var(--clock);
+  vertical-align: 0.2em;
 }
 
 .rti-clock .left {
-  font-size: 0.95rem;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 
 .rti-clock .left strong {
-  color: var(--ink);
+  color: var(--clock);
+  font-weight: 600;
 }
 
+/* What the delay may cost the officer personally: red, because the period has run out. */
 .rti-clock .penalty {
-  font-family: var(--f-mono);
-  font-size: 0.9rem;
+  font-family: var(--f-body);
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  font-variant-numeric: tabular-nums;
   color: var(--seal);
   font-weight: 600;
 }
 
-/* A warning is a sentence the officer has to act on, not a badge. */
+/*
+ * A warning is a sentence the officer has to act on, not a badge: an amber card led by the
+ * exclamation. Grave - red - only when a period has run out (a deemed refusal).
+ */
 .rti-warn {
-  border: 1px solid var(--amber);
+  --warn: var(--amber);
+  position: relative;
+  margin: 0 0 12px;
+  padding: 12px 16px 12px 42px;
+  border-radius: var(--r-lg);
   background: var(--amber-soft);
   color: var(--ink);
-  border-radius: 6px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
-  font-size: 0.92rem;
-  line-height: 1.55;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+}
+.rti-warn::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  width: 16px;
+  height: 16px;
+  background: var(--warn);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 .rti-warn.grave {
-  border-color: var(--seal);
+  --warn: var(--seal);
   background: var(--seal-soft);
+}
+
+/* In a form or a list of particulars, the card keeps its own distance. */
+.action-form > .rti-warn,
+.rti-form .rti-warn {
+  margin: 0;
+}
+.pairs + .rti-warn {
+  margin-top: 16px;
 }
 
 /* The applicant's own words. Set apart so nobody mistakes them for the office's summary. */
@@ -1258,65 +1507,129 @@ label.checkbox input {
   padding: 14px 16px;
 }
 
+/* A ground of refusal, and the clause it rests on: a small card inside the decision. */
 .rti-ground {
   border: 1px solid var(--rule-soft);
-  border-radius: 6px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
+  border-radius: var(--r-field);
+  padding: 12px 16px;
+  margin-bottom: 12px;
   background: var(--surface);
+}
+/* In the decision form the ground's fields stack, as the form's own do. */
+.rti-form .rti-ground {
+  display: grid;
+  gap: 12px;
+  margin: 0;
 }
 
 .rti-ground .cite {
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
 }
 
+/* The Act's own words, quoted. */
 .rti-ground .statute {
   color: var(--ink-2);
-  font-size: 0.85rem;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   font-style: italic;
-  line-height: 1.55;
   margin: 6px 0;
 }
 
 .rti-ground .because {
-  font-size: 0.9rem;
-  line-height: 1.6;
+  margin: 0;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
 }
 
 .rti-ground.withdrawn {
   opacity: 0.5;
 }
 
-/* The defect list. Deliberately the loudest thing on the reply panel. */
+/* The defect list. Deliberately the loudest thing on the reply panel, and amber: it is
+   something to fix before sending, not lateness (plan 2.5). */
 .rti-defects {
-  border: 1px solid var(--seal);
-  background: var(--seal-soft);
-  border-radius: 6px;
-  padding: 14px 16px;
-  margin-bottom: 14px;
+  border-radius: var(--r-lg);
+  background: var(--amber-soft);
+  padding: 14px 20px 16px;
+  margin: 16px 0;
 }
 
 .rti-defects h3 {
+  display: flex;
+  gap: 8px;
   margin: 0 0 8px;
-  font-size: 0.95rem;
-  color: var(--seal);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--amber);
+}
+.rti-defects h3::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.rti-defects ul {
+  margin: 0;
+  padding-left: 46px;
 }
 
 .rti-defects li {
-  font-size: 0.9rem;
-  line-height: 1.6;
-  margin-bottom: 8px;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  margin-bottom: 6px;
 }
 
+/* The letter carries everything the Act asks for: a green card with a tick. */
 .rti-clean {
-  border: 1px solid var(--moss);
+  position: relative;
+  border-radius: var(--r-lg);
   background: var(--moss-soft);
-  border-radius: 6px;
-  padding: 12px 14px;
-  margin-bottom: 14px;
-  font-size: 0.92rem;
+  padding: 12px 16px 12px 42px;
+  margin: 16px 0;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
   color: var(--ink);
+}
+.rti-clean::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  width: 16px;
+  height: 16px;
+  background: var(--moss);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='m8.5 12.2 2.4 2.4 4.6-4.9'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='m8.5 12.2 2.4 2.4 4.6-4.9'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* A high-contrast theme drops the tints; an outline keeps each card a card, and the icons
+   are drawn in the text colour. */
+@media (forced-colors: active) {
+  .rti-clock,
+  .rti-warn,
+  .rti-defects,
+  .rti-clean {
+    border: 1px solid CanvasText;
+  }
+  .rti-clock .due::before,
+  .rti-warn::before,
+  .rti-defects h3::before,
+  .rti-clean::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 /* The complaint on the case page: whole, but not so tall it buries everything below. */
@@ -1444,9 +1757,11 @@ label.checkbox input {
   overflow: auto;
 }
 
+/* Days left in the RTI list: the number is what carries the colour. */
 .rti-days {
-  font-family: var(--f-mono);
+  font-family: var(--f-body);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .rti-days.late {
@@ -1457,6 +1772,7 @@ label.checkbox input {
   color: var(--amber);
 }
 
+/* The steps of section 11, in the Act's order, with hairlines between them. */
 .rti-step {
   border-top: 1px solid var(--rule-soft);
   padding: 12px 0;
@@ -1464,35 +1780,45 @@ label.checkbox input {
 
 .rti-step:first-child {
   border-top: 0;
+  padding-top: 0;
 }
 
 .rti-step .what {
-  font-size: 0.9rem;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   font-weight: 600;
 }
 
 .rti-step .when {
-  font-size: 0.85rem;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   color: var(--ink-2);
 }
 
 .rti-step .undone {
-  font-size: 0.85rem;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   color: var(--ink-3);
   font-style: italic;
 }
 
+/* The RTI forms: each label above its box, 44 px fields, the form's submit filled. */
 .rti-form {
   display: grid;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 12px;
+  margin-top: 12px;
+}
+.panel-body > .rti-form:first-child {
+  margin-top: 0;
 }
 
 .rti-form label {
   display: block;
-  font-size: 0.82rem;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
   color: var(--ink-2);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .rti-form input[type='text'],
@@ -1504,36 +1830,55 @@ label.checkbox input {
 .rti-form select,
 .rti-form textarea {
   width: 100%;
+  min-height: var(--hit);
   font: inherit;
-  font-size: 0.92rem;
+  font-size: var(--fs-body);
+  line-height: 22px;
   color: var(--ink);
   background: var(--field);
   border: 1px solid var(--field-border);
   border-radius: var(--r-field);
-  padding: 8px 10px;
+  padding: 10px 12px;
 }
 
 .rti-form textarea {
   min-height: 120px;
-  line-height: 1.55;
+  line-height: var(--lh-body);
   resize: vertical;
 }
 
+/* Two fields side by side where there is room for both, one above the other where there
+   is not (the 320 px side column). */
 .rti-form .two {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 12px;
 }
 
 .rti-form .check {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  font-size: 0.9rem;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 400;
+  color: var(--ink);
 }
 
 .rti-form .check input {
-  margin-top: 3px;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+
+.rti-form .rti-hint {
+  margin: 6px 0 0;
+}
+.rti-form > .rti-hint,
+.rti-form > .rti-error {
+  margin: 0;
 }
 
 /* The hint under a field, and the small print over the complaint. */
@@ -1656,75 +2001,111 @@ label.checkbox input {
   color: var(--ink);
 }
 .chip-cancelled {
-  background: var(--surface-sunk);
-  color: var(--ink-2);
+  background: var(--neutral-chip-bg);
+  color: var(--neutral-chip-ink);
   box-shadow: inset 0 0 0 1px var(--rule);
 }
 
 /* ── The mail assistant ───────────────────────────────────────────────── */
 
 /*
- * The assistant's opinion is set apart from the message's own text by a stamp-blue rule
- * and a sunk ground, so it can never be read as something the sender wrote or as
- * something already done. Blue, not amber or red: a suggestion is neither late nor grave.
+ * The assistant's opinion is set apart from the message's own text by a grey card led by
+ * an accent dot, so it can never be read as something the sender wrote or as something
+ * already done. The accent, not amber or red: a suggestion is neither late nor grave.
  */
 
-/* Under the snippet on a tray card. Prose, inside a .row that renders its meta monospace. */
+/* Under the snippet on a tray card. */
 .suggest {
-  margin: 6px 0 4px;
-  padding: 6px 10px;
-  border-left: 2px solid var(--stamp);
-  border-radius: 0 4px 4px 0;
+  position: relative;
+  margin: 8px 0 6px;
+  padding: 10px 14px 10px 28px;
+  border-radius: var(--r-field);
   background: var(--surface-sunk);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
   color: var(--ink);
   max-width: 72ch;
 }
+.suggest::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 17px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--stamp);
+}
 /* A reading that failed: said, but quietly - it asks nothing of the officer. */
-.suggest-quiet {
+.suggest.suggest-quiet {
   background: transparent;
-  border-left-color: var(--rule);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.suggest.suggest-quiet::before {
+  background: var(--ink-3);
+}
+.suggest-quiet {
   color: var(--ink-3);
-  font-size: 12.5px;
 }
 .suggest-line {
   margin: 0;
   overflow-wrap: anywhere;
 }
 .panel .suggest-line {
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
 }
 .suggest-why summary {
+  position: relative;
+  width: fit-content;
+  padding: 4px 0;
   cursor: pointer;
-  font-size: 12px;
-  color: var(--ink-3);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-2);
+}
+.suggest-why summary::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+.suggest-why summary:hover {
+  color: var(--stamp);
 }
 .suggest-why p {
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   color: var(--ink-2);
 }
 .suggest-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 14px;
-  margin-top: 5px;
+  align-items: center;
+  gap: 0 16px;
+  margin-top: 4px;
 }
 .suggest-actions .link-button,
 .suggest-actions a {
-  font-size: 12px;
+  font-size: var(--fs-subhead);
   color: var(--stamp);
+  text-decoration: none;
 }
+.suggest-actions a:hover,
+.suggest-actions a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+/* Why it cannot be accepted as it stands: a caution, in amber. */
 .suggest-note {
-  margin: 4px 0 0;
-  font-size: 12px;
+  margin: 6px 0 0;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 500;
   color: var(--amber);
 }
 .suggest .row-form {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 /* "It read 1 attachment". Filenames are often one unbroken word ("IMG_20261003_114512.jpg"),
    which must wrap rather than push the card wider than the tray. */
@@ -1735,8 +2116,17 @@ label.checkbox input {
 .suggest-why + .suggest-read {
   margin-top: 2px;
 }
+@media (forced-colors: active) {
+  .suggest {
+    border: 1px solid CanvasText;
+  }
+  .suggest::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
 
-/* The message page's panel, in the 300px side column. */
+/* The message page's panel, in the 320 px side column. */
 .assistant-reasoning {
   margin-top: 8px;
 }
@@ -1750,12 +2140,12 @@ label.checkbox input {
 .assistant-actions .action-buttons,
 .assistant-edit .action-buttons {
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 8px 16px;
 }
 .assistant-ask {
-  margin-top: 14px;
+  margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px dotted var(--rule-soft);
+  border-top: 1px solid var(--rule-soft);
 }
 .assistant-ask .rti-hint {
   margin: 4px 0 0;
@@ -1780,22 +2170,31 @@ label.checkbox input {
 .assistant-dentists legend {
   padding: 0;
   margin-bottom: 6px;
-  font-size: 12px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   font-weight: 600;
   color: var(--ink-2);
 }
+/* One dentist the assistant named: a small card of its own fields. */
 .assistant-dentist {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 9px 10px;
+  gap: 8px;
+  padding: 12px;
   border: 1px solid var(--rule-soft);
-  border-radius: 4px;
+  border-radius: var(--r-field);
   background: var(--surface);
 }
 .assistant-dentist > button,
 .assistant-dentists > button {
   align-self: flex-start;
+}
+
+/* A tray card's title is the email's subject, a sentence: it wraps, where a case number
+   (the same .case-link) never does. */
+.row .t > .case-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The Inward mail header: "Check for new mail", with the way to the assistant under it. */
@@ -1805,28 +2204,30 @@ label.checkbox input {
   align-items: flex-end;
   gap: 8px;
 }
-@media (max-width: 760px) {
+@container app (max-width: 760px) {
   .intake-head-actions {
     align-items: flex-start;
   }
 }
 
-/* The report. */
+/* The report: a month to look at, in a 44 px field beside its Show button. */
 .month-picker {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
 }
 .month-picker label {
-  font-size: 12px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   font-weight: 600;
   color: var(--ink-2);
 }
 .month-picker input {
+  min-height: var(--hit);
   font-family: var(--f-body);
-  font-size: 13px;
-  padding: 6px 8px;
+  font-size: var(--fs-body);
+  padding: 0 12px;
   border: 1px solid var(--field-border);
   border-radius: var(--r-field);
   background: var(--field);
@@ -1836,8 +2237,11 @@ label.checkbox input {
   margin-top: 8px;
 }
 .assistant-switch {
-  margin: 8px 0;
+  margin: 12px 0;
   padding-left: 20px;
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+}
+.assistant-switch li + li {
+  margin-top: 6px;
 }

@@ -57,12 +57,6 @@ export default async function RegisterPage({
 
   return (
     <main className="shell shell-wide">
-      <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
-        <span className="here">Register</span>
-      </nav>
-
       <header className="case-head">
         <div>
           <h1>The register</h1>
@@ -71,12 +65,12 @@ export default async function RegisterPage({
             {fy ? ` in ${fy}` : ''}. One row per case, in the order they were entered.
           </p>
         </div>
-        <a className="button-link button-strong" href={exportUrl} download>
+        <a className="button-link" href={exportUrl} download>
           Export to CSV
         </a>
       </header>
 
-      <div className="banner banner-demo">
+      <div className="banner banner-void">
         <span className="tag">The book</span>
         <span>
           The physical register remains the legal record. This is a copy of it until the
@@ -85,7 +79,7 @@ export default async function RegisterPage({
       </div>
 
       {reconstructed > 0 && (
-        <div className="banner banner-bad">
+        <div className="banner banner-demo">
           <span className="tag">Provenance</span>
           <span>
             {reconstructed} case{reconstructed === 1 ? '' : 's'} carr

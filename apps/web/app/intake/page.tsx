@@ -45,12 +45,6 @@ export default async function TrayPage({
 
   return (
     <main className="shell">
-      <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
-        <span className="here">Inward mail</span>
-      </nav>
-
       <header className="case-head">
         <div>
           <h1>Inward mail</h1>
@@ -70,7 +64,7 @@ export default async function TrayPage({
         </div>
       </header>
 
-      <nav className="crumbs">
+      <nav className="crumbs tabs">
         <PendingLink href="/intake" className={status === 'unfiled' ? 'here' : undefined}>
           Waiting
         </PendingLink>

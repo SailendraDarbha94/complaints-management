@@ -1,0 +1,397 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createElement as h, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RtiClock, RtiFile, RtiRequest, TrayMessage } from '@/lib/api';
+
+/**
+ * Inward mail, a message, the mail assistant, the register and the RTI pages after the
+ * restyle (plan 1.4, 2.5, 4.1; build step 8, second half): crumbs that start at the
+ * section, never at "Today"; the two segmented controls; the class remaps that keep red for
+ * lateness only; and every screens.css breakpoint following the content, not the window.
+ */
+
+const st = vi.hoisted(() => ({
+  tray: null as unknown,
+  message: null as unknown,
+  report: null as unknown,
+  register: null as unknown,
+  rtis: null as unknown,
+  rtiFile: null as unknown,
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, prefetch: _p, ...rest }: Record<string, unknown>) =>
+    h('a', { href, ...rest }, children as never),
+  useLinkStatus: () => ({ pending: false }),
+}));
+vi.mock('next/navigation', async (orig) => ({
+  ...(await orig<typeof import('next/navigation')>()),
+  useRouter: () => ({ replace() {}, push() {}, refresh() {} }),
+}));
+vi.mock('@/app/components/officer-only', () => ({
+  officerOnly: async () => ({ session: {}, notice: null }),
+}));
+// An async server component, which a static render cannot await: stood in for by a marker.
+vi.mock('@/app/rti/officers-panel', () => ({
+  OfficersPanel: () => h('section', { className: 'panel' }, 'officers'),
+}));
+vi.mock('@/lib/api', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api')>()),
+  fetchTray: async () => st.tray,
+  fetchCases: async () => ({ cases: [] }),
+  fetchTrayMessage: async () => st.message,
+  fetchAssistantReport: async () => st.report,
+  fetchRegister: async () => st.register,
+  fetchRtiRegister: async () => st.rtis,
+  fetchRtiFile: async () => st.rtiFile,
+}));
+
+function clock(over: Partial<RtiClock> = {}): RtiClock {
+  return {
+    dueOn: '2026-12-20',
+    daysRemaining: 17,
+    excludedDays: 0,
+    onFeeHold: false,
+    deemedRefusal: false,
+    penaltyExposureRupees: 0,
+    transferDueOn: '2026-11-25',
+    thirdPartyNoticeDueOn: null,
+    thirdPartyRepresentationDueOn: null,
+    appealRunsFrom: '2026-12-20',
+    warnings: [],
+    ...over,
+  };
+}
+
+function rti(over: Partial<RtiRequest> = {}): RtiRequest {
+  return {
+    id: 'q1',
+    rti_no: 'RTI/2026-27/0004',
+    fiscal_year: '2026-27',
+    register_sl_no: 4,
+    received_on: '2026-11-20',
+    received_via: 'post',
+    date_source: 'recorded',
+    applicant_name: 'Test Applicant A',
+    applicant_address_lines: [],
+    applicant_email: null,
+    applicant_phone: null,
+    is_bpl: false,
+    request_text: 'Copies of the complaints.',
+    external_ref_no: null,
+    application_fee_received: true,
+    further_fee_intimated_on: null,
+    further_fee_amount: null,
+    further_fee_paid_on: null,
+    transferred_to: null,
+    transferred_on: null,
+    life_or_liberty: false,
+    life_or_liberty_reason: null,
+    intends_to_disclose_third_party_on: null,
+    third_party_name: null,
+    third_party_notice_sent_on: null,
+    third_party_notice_received_on: null,
+    third_party_representation_on: null,
+    third_party_objected: null,
+    third_party_representation_note: null,
+    state: 'received',
+    decision: null,
+    decided_on: null,
+    decision_reasons: null,
+    reply_correspondence_id: null,
+    reply_despatched_on: null,
+    due_on: '2026-12-20',
+    closed_at: null,
+    closure_note: null,
+    ...over,
+  };
+}
+
+function rtiFile(r: RtiRequest, c: RtiClock): RtiFile {
+  return {
+    request: r,
+    clock: c,
+    exemptions: [],
+    cases: [],
+    letters: [],
+    documents: [],
+    followups: [],
+    officers: { pio: null, firstAppellateAuthority: null },
+  };
+}
+
+function message(over: Partial<NonNullable<TrayMessage['message']>> = {}): TrayMessage {
+  return {
+    message: {
+      id: 'm1',
+      subject: 'Fwd: complaint',
+      snippet: '',
+      envelope_from: 'forwarder@example.gov.in',
+      envelope_from_name: null,
+      envelope_date: '2026-12-02T05:00:00Z',
+      ingested_at: '2026-12-02T05:00:00Z',
+      forward_kind: 'gmail',
+      original_from: 'test.complainant.c@example.in',
+      original_from_name: 'Test Complainant C',
+      original_subject: 'Complaint about implant treatment',
+      original_date_text: null,
+      status: 'unfiled',
+      suggestion_note: null,
+      suggested_case_file_id: null,
+      suggested_case_number: null,
+      attachment_count: 1,
+      skipped_count: 0,
+      complainant: { name: 'Test Complainant C', email: 'test.complainant.c@example.in' },
+      councilCopy: null,
+      sender_check: 'unverified',
+      body_text: 'Forwarding.',
+      original_body: 'Respected Sir,',
+      original_to: null,
+      envelope_to: null,
+      message_id: null,
+      matched_rung: null,
+      case_file_id: null,
+      case_number: null,
+      case_deleted_at: null,
+      case_deletion_reason: null,
+      dismissed_reason: null,
+      ...over,
+    },
+    attachments: [
+      {
+        id: 'a1',
+        filename: 'IMG_20261201_093015_scan.jpg',
+        declared_type: 'image/jpeg',
+        size_bytes: 482_113,
+        sha256: '',
+        document_id: null,
+        document_status: null,
+        skipped_reason: null,
+      },
+    ],
+    candidates: [],
+    suggestion: null,
+    assistant: { enabled: false, reason: 'Off', automatic: false },
+  } as TrayMessage;
+}
+
+const REPORT = {
+  enabled: true,
+  automatic: true,
+  reason: null,
+  model: 'claude-test',
+  month: '2026-11',
+  totals: { pending: 0, accepted: 2, edited: 0, rejected: 0, handled: 0, superseded: 0, failed: 0 },
+  agreement: {
+    overall: { agreed: 2, disagreed: 0 },
+    byDecision: {
+      new_complaint: { agreed: 2, disagreed: 0 },
+      follow_up: { agreed: 0, disagreed: 0 },
+      not_a_complaint: { agreed: 0, disagreed: 0 },
+      council_letter_copy: { agreed: 0, disagreed: 0 },
+      unsure: { agreed: 0, disagreed: 0 },
+    },
+  },
+  costUsd: 0.1,
+  recentDisagreements: [],
+};
+
+const render = (el: unknown) => renderToStaticMarkup(el as ReactElement);
+/** Every crumb bar on the page, as markup. */
+const crumbBars = (html: string) =>
+  html.match(/<nav class="crumbs[^"]*"[^>]*>[\s\S]*?<\/nav>/g) ?? [];
+
+beforeEach(() => {
+  st.tray = { status: 'unfiled', messages: [] };
+  st.message = message();
+  st.report = REPORT;
+  st.register = { rows: [] };
+  st.rtis = { requests: [] };
+  st.rtiFile = rtiFile(rti(), clock());
+});
+
+describe('crumbs and segmented controls', () => {
+  it('gives Inward mail no crumb bar, only its Waiting / Filed / Set aside control', async () => {
+    const TrayPage = (await import('@/app/intake/page')).default;
+    const html = render(await TrayPage({ searchParams: Promise.resolve({ status: 'filed' }) }));
+    const bars = crumbBars(html);
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toMatch(/^<nav class="crumbs tabs">/);
+    expect(bars[0]).toContain('href="/intake"');
+    expect(bars[0]).toContain('<a href="/intake?status=filed" class="here">Filed</a>');
+    expect(bars[0]).toContain('href="/intake?status=dismissed"');
+    expect(html).not.toContain('/today');
+  });
+
+  it('starts a message, the assistant, a new RTI and an RTI file at their section', async () => {
+    const MessagePage = (await import('@/app/intake/[id]/page')).default;
+    const ReportPage = (await import('@/app/intake/assistant/page')).default;
+    const NewRtiPage = (await import('@/app/rti/new/page')).default;
+    const RtiFilePage = (await import('@/app/rti/[id]/page')).default;
+
+    const msg = render(
+      await MessagePage({
+        params: Promise.resolve({ id: 'm1' }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(crumbBars(msg)[0]).toMatch(/^<nav class="crumbs"><a href="\/intake">Inward mail<\/a>/);
+
+    const report = render(
+      await ReportPage({ searchParams: Promise.resolve({ month: '2026-11' }) }),
+    );
+    const [first, months] = crumbBars(report);
+    expect(first).toMatch(/^<nav class="crumbs"><a href="\/intake">Inward mail<\/a>/);
+    expect(first).toContain('<span class="here">The mail assistant</span>');
+    expect(months).toMatch(/^<nav class="crumbs tabs" aria-label="Other months">/);
+    expect(months).toContain('href="/intake/assistant?month=2026-10"');
+
+    const created = render(await NewRtiPage());
+    expect(crumbBars(created)[0]).toMatch(/^<nav class="crumbs"><a href="\/rti">RTI<\/a>/);
+    expect(crumbBars(created)[0]).toContain('<span class="here">New</span>');
+
+    const file = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    expect(crumbBars(file)[0]).toMatch(/^<nav class="crumbs"><a href="\/rti">RTI<\/a>/);
+
+    for (const html of [msg, report, created, file]) expect(html).not.toContain('/today');
+  });
+
+  it('gives the register and the RTI list no crumb bar at all', async () => {
+    const RegisterPage = (await import('@/app/register/page')).default;
+    const RtiPage = (await import('@/app/rti/page')).default;
+    for (const html of [
+      render(await RegisterPage({ searchParams: Promise.resolve({}) })),
+      render(await RtiPage()),
+    ]) {
+      expect(crumbBars(html)).toHaveLength(0);
+      expect(html).not.toContain('/today');
+    }
+  });
+});
+
+describe('red means a party is overdue, nothing else', () => {
+  it('makes the register Provenance banner amber, The book neutral, and Export a secondary button', async () => {
+    st.register = {
+      rows: [
+        {
+          case_file_id: 'c1',
+          'Sl. No.': 1,
+          'Case No.': 'KSDC/COMP/2026-27/0001',
+          Status: 'Awaiting the dentist',
+          'Dates reconstructed': true,
+        },
+      ],
+    };
+    const RegisterPage = (await import('@/app/register/page')).default;
+    const html = render(await RegisterPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('<div class="banner banner-demo"><span class="tag">Provenance</span>');
+    expect(html).toContain('<div class="banner banner-void"><span class="tag">The book</span>');
+    expect(html).not.toContain('banner-bad');
+    expect(html).toMatch(
+      /<a class="button-link" href="[^"]*export\.csv" download="">Export to CSV<\/a>/,
+    );
+  });
+
+  it('marks "48 hours" urgent rather than red, keeps red for a late application, and makes Log an application primary', async () => {
+    st.rtis = {
+      requests: [
+        { ...rti({ id: 'q1', rti_no: 'RTI/2026-27/0001' }), clock: clock({ daysRemaining: -3 }) },
+        {
+          ...rti({ id: 'q2', rti_no: 'RTI/2026-27/0002', life_or_liberty: true }),
+          clock: clock({ daysRemaining: 1 }),
+        },
+      ],
+    };
+    const RtiPage = (await import('@/app/rti/page')).default;
+    const html = render(await RtiPage());
+    expect(html).toContain('<span class="chip chip-urgent">48 hours</span>');
+    expect(html).not.toContain('chip-hold');
+    expect(html).toContain('<span class="rti-days late">3d over</span>');
+    expect(html).toContain('<div class="banner banner-bad"><span class="tag">Deadlines</span>');
+    expect(html).toContain(
+      '<a href="/rti/new" class="button-link button-strong">Log an application</a>',
+    );
+  });
+
+  it('keeps a grave warning for a deemed refusal only, not for a life-or-liberty request', async () => {
+    st.rtiFile = rtiFile(
+      rti({ life_or_liberty: true, life_or_liberty_reason: 'An emergency hearing.' }),
+      clock({
+        daysRemaining: -2,
+        deemedRefusal: true,
+        warnings: ['Sent AFTER the statutory period.'],
+      }),
+    );
+    const RtiFilePage = (await import('@/app/rti/[id]/page')).default;
+    const html = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    expect(html).toContain('<div class="rti-clock is-late">');
+    expect(html).toContain('<div class="rti-warn grave">Sent AFTER the statutory period.</div>');
+    expect(html).toMatch(/<div class="rti-warn">Accepted as a life-or-liberty request/);
+  });
+
+  it('shows an unconfirmed sender as an amber caution, not a grave warning', async () => {
+    const MessagePage = (await import('@/app/intake/[id]/page')).default;
+    const html = render(
+      await MessagePage({
+        params: Promise.resolve({ id: 'm1' }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(html).toMatch(/<div class="rti-warn" role="status"><strong>/);
+    expect(html).not.toContain('grave');
+    // A long file name breaks rather than pushing the attachment table off a phone.
+    expect(html).toContain('<td class="wrap">IMG_20261201_093015_scan.jpg</td>');
+  });
+});
+
+describe('screens.css, second half', () => {
+  const css = readFileSync(join(process.cwd(), 'app', 'screens.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  );
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({
+    sel: (m[1] ?? '').trim(),
+    body: m[2] ?? '',
+  }));
+  const own = (sel: string) => rules.filter((r) => r.sel.split(',').some((x) => x.trim() === sel));
+
+  it('has no viewport breakpoint left: every one is a container query on the content area', () => {
+    const media = [...css.matchAll(/@media\s*([^{]+)\{/g)].map((m) => (m[1] ?? '').trim());
+    for (const q of media) expect(q).toBe('(forced-colors: active)');
+    expect(css).toMatch(/@container app \(max-width: 760px\) \{\s*\.intake-head-actions/);
+  });
+
+  it('draws the segmented control and hides the slashes between its segments', () => {
+    expect(own('.crumbs.tabs').length).toBeGreaterThan(0);
+    expect(css).toMatch(/\.crumbs\.tabs > \[aria-hidden='true'\] \{\s*display: none;\s*\}/);
+    expect(own('.crumbs.tabs a.here')[0]?.body).toMatch(/background: var\(--field\)/);
+  });
+
+  it('uses red only where a period has run out', () => {
+    const red = rules.filter((r) => /--seal\b/.test(r.body)).map((r) => r.sel);
+    expect(red.sort()).toEqual(
+      ['.rti-clock .penalty', '.rti-clock.is-late', '.rti-days.late', '.rti-warn.grave'].sort(),
+    );
+    for (const sel of [
+      '.chip-urgent',
+      '.rti-defects',
+      '.rti-defects h3',
+      '.suggest-note',
+      '.chip-cancelled',
+    ]) {
+      expect(own(sel).length, sel).toBeGreaterThan(0);
+      for (const { body } of own(sel)) expect(body, sel).not.toMatch(/--seal/);
+    }
+    expect(own('.rti-defects')[0]?.body).toMatch(/var\(--amber-soft\)/);
+  });
+
+  it('keeps no uppercase micro-labels, dotted rules, coloured side bars or monospace numbers', () => {
+    expect(css).not.toMatch(/text-transform: uppercase/);
+    expect(css).not.toMatch(/\bdotted\b|\bdashed\b/);
+    expect(css).not.toMatch(/border-left:\s*\d+px solid/);
+    const mono = rules.filter((r) => /var\(--f-mono\)/.test(r.body)).map((r) => r.sel);
+    expect(mono).toEqual(['.mono']);
+  });
+});

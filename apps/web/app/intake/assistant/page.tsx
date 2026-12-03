@@ -79,8 +79,6 @@ export default async function AssistantReportPage({
   return (
     <main className="shell">
       <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
         <PendingLink href="/intake">Inward mail</PendingLink>
         <span aria-hidden="true">/</span>
         <span className="here">The mail assistant</span>
@@ -99,7 +97,7 @@ export default async function AssistantReportPage({
         <MonthPicker key={shown} month={shown} latest={latest} />
       </header>
 
-      <nav className="crumbs" aria-label="Other months">
+      <nav className="crumbs tabs" aria-label="Other months">
         <PendingLink href={`/intake/assistant?month=${previous}` as Route}>
           &larr; {monthName(previous)}
         </PendingLink>

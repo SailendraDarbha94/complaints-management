@@ -45,12 +45,6 @@ export default async function RtiRegisterPage() {
 
   return (
     <main className="shell">
-      <nav className="crumbs">
-        <PendingLink href="/today">Today</PendingLink>
-        <span aria-hidden="true">/</span>
-        <span className="here">RTI</span>
-      </nav>
-
       <header className="case-head">
         <div>
           <h1>Right to Information</h1>
@@ -60,7 +54,7 @@ export default async function RtiRegisterPage() {
             Commission counts them.
           </p>
         </div>
-        <PendingLink className="action" href="/rti/new">
+        <PendingLink className="button-link button-strong" href="/rti/new">
           Log an application
         </PendingLink>
       </header>
@@ -119,7 +113,7 @@ function Table({ title, rows, answered }: { title: string; rows: Row[]; answered
                   <PendingLink className="case-link" href={`/rti/${r.id}`}>
                     {r.rti_no}
                   </PendingLink>
-                  {r.life_or_liberty && <span className="chip chip-hold">48 hours</span>}
+                  {r.life_or_liberty && <span className="chip chip-urgent">48 hours</span>}
                 </td>
                 <td className="mono">{shortDate(r.received_on)}</td>
                 <td>{r.applicant_name}</td>
