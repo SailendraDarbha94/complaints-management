@@ -327,6 +327,10 @@
 .wrap {
   overflow-wrap: anywhere;
 }
+/* A date in a list: "30 Nov 2026" on one line, never "30 Nov / 2026". */
+.nowrap {
+  white-space: nowrap;
+}
 
 /* ── Lists and pairs ──────────────────────────────────────────────────── */
 
@@ -522,6 +526,11 @@ a.meta {
     white-space: normal;
     min-width: 16em;
   }
+  /* A table inside a card's body (the letters, the papers, the assistant's counts): the
+     first column names the row, so it keeps room for a few words a line; the rest scroll. */
+  .panel-body > .table-scroll > .inner-table td:first-child {
+    min-width: 9em;
+  }
 }
 .inner-table .num {
   text-align: right;
@@ -549,6 +558,16 @@ a.meta {
 .case-link:focus-visible {
   text-decoration: underline;
   text-underline-offset: 0.15em;
+}
+/* In a list, a number's chips ("on hold", "from the book", "48 hours") go on the line under
+   it, lined up with it. Side by side they made the column as wide as both, and squeezed the
+   dates and reasons beside it onto two lines. */
+.inner-table td > .case-link:has(+ .chip) {
+  display: block;
+  width: fit-content;
+}
+.inner-table td > .case-link + .chip {
+  margin: 4px 0 0;
 }
 
 .grievance {
@@ -2244,4 +2263,218 @@ button.link-like:disabled {
 }
 .assistant-switch li + li {
   margin-top: 6px;
+}
+
+/* ── The Case history on screen ───────────────────────────────────────────
+ *
+ * The two history pages are never framed and never carry .ui, and history.css (which lays
+ * out the copy, on screen and on paper) is not edited. On screen only, the controls above
+ * the copy - which copy, what to print in full, the question to the committee, Print, and
+ * Issue a numbered copy - take the site's cards, fields and buttons, and a refusal ("Not
+ * printed", "Not shown") takes the banner card. Print hides the controls (history.css) and
+ * prints a refusal with the frozen .banner rules, so nothing here reaches paper
+ * (plan 1.4, 3.8, 4.1 rule 3). `main.history` outranks history.css's `.history` rules
+ * whichever stylesheet loads last.
+ */
+@media screen {
+  /* The site's own face for the furniture; the copy below keeps the paper's. */
+  main.history > .crumbs,
+  main.history .history-controls {
+    --f-body: var(--f-ui);
+    font-family: var(--f-ui);
+  }
+
+  main.history .history-controls {
+    gap: 16px 32px;
+    margin-bottom: 16px;
+    padding: 16px 20px 20px;
+    border: var(--card-border);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+    color: var(--ink);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    accent-color: var(--stamp);
+  }
+  main.history .history-controls a {
+    color: var(--stamp);
+  }
+
+  /* A group's name, and a box's label: sentence case, as every label on the site. */
+  main.history .history-choice legend,
+  main.history .history-question-box {
+    font-size: var(--fs-subhead);
+    line-height: var(--lh-subhead);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink-2);
+  }
+  main.history .history-choice legend {
+    margin-bottom: 8px;
+    padding: 0;
+  }
+  main.history .history-choice {
+    gap: 8px;
+    max-width: 360px;
+  }
+  main.history .history-choice label,
+  main.history label.history-caution {
+    grid-template-columns: 18px 1fr;
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: start;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--ink);
+  }
+  main.history .history-choice input,
+  main.history label.history-caution input {
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+  }
+
+  main.history .history-hint {
+    font-size: var(--fs-subhead);
+    line-height: var(--lh-subhead);
+    color: var(--ink-3);
+  }
+
+  /* Fields: the site's 44 px boxes, with the 3:1 border (plan 4.1 rule 10). */
+  main.history .history-question-box {
+    gap: 6px;
+  }
+  main.history .history-question-box :is(textarea, input, select) {
+    min-height: var(--hit);
+    padding: 10px 12px;
+    border: 1px solid var(--field-border);
+    border-radius: var(--r-field);
+    background: var(--field);
+    color: var(--ink);
+    font-family: var(--f-ui);
+    font-size: var(--fs-body);
+    line-height: 22px;
+    font-weight: 400;
+  }
+  main.history .history-question-box select {
+    max-width: 100%;
+  }
+
+  /* Print is what the page is for: the one filled button. */
+  main.history .history-print {
+    gap: 8px;
+    max-width: 320px;
+  }
+  main.history .history-print .action {
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  main.history .history-print .action:hover:not(:disabled) {
+    background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), var(--accent-fill);
+  }
+
+  /* Issue a numbered copy: the card's title, then the form. */
+  main.history .history-issue {
+    gap: 12px;
+  }
+  main.history .history-issue-head h2 {
+    margin: 0 0 4px;
+    font-size: var(--fs-headline);
+    line-height: var(--lh-headline);
+    font-weight: 600;
+  }
+  main.history .history-issue-head .history-hint {
+    margin: 0;
+  }
+  main.history .history-issue-form {
+    gap: 16px;
+  }
+  /* The form's gap spaces its lines; a hint or an error adds none of its own. */
+  main.history .history-issue-form > p {
+    margin: 0;
+  }
+  main.history .history-issue-what,
+  main.history .history-issued-facts {
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+  }
+  /* The tick box that sends the office copy outside: an amber card, not a side bar. */
+  main.history .history-caution {
+    padding: 12px 16px;
+    border-left: 0;
+    border-radius: var(--r-lg);
+    background: var(--amber-soft);
+  }
+  /* Copies just issued: a green card. */
+  main.history .history-issued-now {
+    padding: 12px 16px;
+    border-left: 0;
+    border-radius: var(--r-lg);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+  }
+  main.history .history-issued-now .history-list {
+    margin: 0;
+  }
+
+  /* A refusal: the banner card, in ink with the alert icon. Nothing is late, so not red. */
+  main.history .banner {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border: var(--card-border);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+    font-family: var(--f-ui);
+    font-size: var(--fs-callout);
+    line-height: var(--lh-callout);
+    color: var(--ink);
+  }
+  main.history .banner > .tag + span {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+  main.history .banner .tag {
+    font-family: var(--f-ui);
+    font-size: var(--fs-callout);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink);
+  }
+  main.history .banner .tag::before {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    vertical-align: -3px;
+    background: var(--ink-2);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  main.history .banner a {
+    color: var(--stamp);
+  }
+
+  @media (forced-colors: active) {
+    main.history .history-controls,
+    main.history .history-caution,
+    main.history .history-issued-now,
+    main.history .banner {
+      border: 1px solid CanvasText;
+    }
+    main.history .banner .tag::before {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
 }

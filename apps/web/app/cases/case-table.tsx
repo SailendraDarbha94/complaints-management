@@ -68,7 +68,7 @@ export function CaseTable({
                 <td className="grievance">{c.summary}</td>
                 {archive ? (
                   <>
-                    <td>{formatDate(c.closed_at)}</td>
+                    <td className="nowrap">{formatDate(c.closed_at)}</td>
                     <td>{label(CLOSURE_REASON_LABEL, c.closure_reason)}</td>
                   </>
                 ) : (

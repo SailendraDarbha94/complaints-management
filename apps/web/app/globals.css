@@ -33,9 +33,11 @@
   /* The platform's own typeface: SF Pro on Apple devices, Segoe UI Variable on Windows 11.
      No download, no flash of a fallback font, works offline; Kannada falls through to the
      system's Kannada face (plan 2.1). The Public Sans / Plex link stays in the root layout
-     for the Case history, which names those fonts itself. */
-  --f-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, Roboto,
+     for the Case history, which names those fonts itself. --f-ui keeps the system face under
+     a name the Case history does not redeclare, for its on-screen controls (screens.css). */
+  --f-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, Roboto,
     'Helvetica Neue', Arial, 'Noto Sans Kannada', 'Nirmala UI', 'Kannada Sangam MN', sans-serif;
+  --f-body: var(--f-ui);
   --f-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
 
   /* Roles that alias or extend the colours (never used in history.css) */
@@ -1017,6 +1019,20 @@ body:has(.nav-progress.active) {
 }
 .app-framed .app-main:focus-visible {
   outline-offset: -2px;
+}
+/* Every framed page starts where the Dashboard starts: the left edge of a centred 1200 px
+   column, with the Dashboard's padding. A narrower page (Cases, Follow-ups) keeps its reading
+   width but no longer centres on its own, so the title does not jump sideways from one page to
+   the next. 100cqi is the content area (.app-main, the `app` container). */
+.app-framed .shell {
+  margin-left: max(0px, (100cqi - var(--content-max)) / 2);
+  margin-right: auto;
+  padding: 32px 32px 80px;
+}
+@container app (max-width: 599px) {
+  .app-framed .shell {
+    padding: 24px 16px 64px;
+  }
 }
 
 /* Skip to content: off screen until the keyboard reaches it, then a pill at the top left. */

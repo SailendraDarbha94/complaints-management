@@ -329,6 +329,7 @@ Page by page:
 - **Case history and issued copy (`/cases/<id>/history…`).**
   - **On paper: unchanged, byte-for-byte**, checked by the PDF comparison in 5.4.
   - On screen: no sidebar. The colours follow the new tokens. A small `@media screen` block in `screens.css` gives the controls (copy radios, print button, issue form) the new button and field look. `history.css` and the history page files are not edited.
+  - As built (step 9): the block is the last thing in `screens.css`, and every selector in it starts with `main.history`, which outranks history.css's `.history` rules whichever file loads last. The controls are inset cards (the copy choices with Print; Issue a numbered copy), with sentence-case 13 px labels, 15 px choices with 18 px radios and tick boxes in the accent, 44 px fields with the `--field-border`, and "Print or save as PDF" as the one filled button. The amber caution (sending the office copy outside) and the green "Copy issued" box are tinted cards instead of 3 px side bars. The controls and the crumbs use the system face through a new `--f-ui` token (2.1), because history.css redeclares `--f-body` as Public Sans on `.history`; the copy below keeps the paper's faces. A refusal ("Not printed", "Not shown") is the banner card in ink with the alert icon, not red: nothing in it is late (2.5). On paper it still prints with the frozen `.banner` rules. history.css's own reds (`history-not-intact`, the CONFIDENTIAL tag, the cancelled band) are left alone, as 2.5 says.
 
 ---
 
@@ -344,6 +345,8 @@ Page by page:
           "Kannada Sangam MN", sans-serif;
 --f-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 ```
+
+As built (step 9): the stack is declared once as `--f-ui`, and `--f-body: var(--f-ui)`. The value of `--f-body` is unchanged. history.css redeclares `--f-body` on `.history`, so the Case history's on-screen controls need the system face under a name it does not touch (1.4).
 
 Why:
 
@@ -878,7 +881,7 @@ Export from `packages/core/src/index.ts`: `dashboard`, `type Dashboard`, `type D
 
 - **No sidebar:** `isBarePath` matches both history routes, and `/signin`, so the frame renders only two inert `div`s.
 - **No CSS reaches paper.** The only rules that reach paper from globals.css and screens.css are `* {box-sizing}`, `html, body {margin, padding}`, the `body` rule, `.shell` and `.shell-wide`, `.mono`, and, on refusal pages only, `.banner`, `.banner-bad` and `.tag`. Section 4.1 freezes exactly those. No element-level selector is added outside `.ui`.
-- **No new print rules** apply to the history pages. There are exactly two new `@media print` blocks:
+- **No new print rules** apply to the history pages. (Step 9's history block is `@media screen`, so it is not a print rule.) There are exactly two new `@media print` blocks:
   1. In globals.css: `.app-framed .app-sidebar, .app-framed .app-topbar, .app-framed .skip-link { display: none } .app-framed .app-main { margin-left: 0 }`. `.app-framed` never exists on a history page. As built (step 5), the list also hides `.app-framed .app-drawer`, in case the sheet is open when someone prints.
   2. In dashboard.css: the slice hatch (2.4), every selector under `.dash`. `.dash` never exists on a history page, even when dashboard.css is still loaded after a client-side navigation.
 - **Fonts:** the Public Sans and Plex link stays in the root layout.
@@ -951,7 +954,7 @@ These map to build steps 3, 7, 8 and 9:
    - sign-in
    - spinner and nav-progress
    - link-button and form-note
-4. screens.css by section, top to bottom: crumbs, case-head, panels, utilities, lists, chips, tables, timeline, actions and forms, composer, register, RTI, cancelled, assistant. Then the `@media screen` history-controls block.
+4. screens.css by section, top to bottom: crumbs, case-head, panels, utilities, lists, chips, tables, timeline, actions and forms, composer, register, RTI, cancelled, assistant. Then the `@media screen` history-controls block. As built (step 9), that block is screens.css's only `@media` apart from `(forced-colors: active)`; `lib/mail-rti-pages.test.ts` allows it by name.
 
 Delete the dotted and dashed separators, the 2-4 px coloured left bars (replace them with the tinted card plus a 6 px dot or an icon), the uppercase and letter-spacing, and the mono on labels.
 
@@ -1165,6 +1168,28 @@ Each step is for one builder, ends green on its own, and is committed separately
    - Add the `@media screen` block for `.history` controls and refusal banners in screens.css.
    - Run the full `pnpm -w test` and typecheck, the vocabulary and migrations checks, and the final PDF comparison of all four fixtures.
    - Delete every `zz-preview` file. Confirm `git status` is clean apart from the intended files.
+   - As built:
+     - **The history block** is as 1.4 says (its as-built line). It sits at the end of `screens.css`, inside `@media screen`, with a nested `(forced-colors: active)` outline for its cards and banner. `lib/mail-rti-pages.test.ts`'s "no viewport breakpoint" check now accepts `screen` as well as `(forced-colors: active)`, because this block is not a breakpoint.
+     - `lib/history-screen.test.ts` (7 tests) checks:
+       - screens.css has one `@media screen` block and no `@media print`;
+       - every selector in the block starts with `main.history`, and `.history` appears nowhere else in the file;
+       - the card, the sentence-case labels, the 44 px bordered fields and the filled Print;
+       - `--f-ui` on the controls and in `:root`;
+       - the refusal is in ink, and the block has no `--seal`;
+       - the caution and the issued box have no side bars;
+       - the framed `.shell` rule (below), and the frozen `.shell` rule unchanged.
+     - **The consistency sweep** looked at all sixteen pages at 1440 px light and 375 px dark, side by side. It found three things, fixed here:
+       1. **Every framed page now starts at the Dashboard's left edge.** The `.shell` pages (Cases, the Archive, Inward mail, RTI, Follow-ups, the composer, the mail assistant, a new RTI) centred their 940 px column. At 1440 px their title sat about 114 px to the right of the Dashboard's and the case page's, so it jumped sideways from page to page. A frame rule in globals.css fixes this: `.app-framed .shell { margin-left: max(0px, (100cqi - var(--content-max)) / 2); margin-right: auto; padding: 32px 32px 80px; }`, with 24/16/64 px padding under 600 px of `app`. Each page's left edge is now where the Dashboard's 1200 px column starts, with the Dashboard's padding, and the narrow pages keep their reading width. The frozen `.shell` rule itself is unchanged. The history pages and the unframed error pages are never `.app-framed`.
+       2. **A number's chips now sit under it in a list.** In the Cases, Archive and RTI tables, a case or RTI number followed by "on hold", "from the book" or "48 hours" made its column as wide as both side by side. The Archive's dates and reasons then broke onto two lines ("30 Nov / 2026"). `.inner-table td > .case-link:has(+ .chip)` is now a block, and the chip under it lines up with the number. The Archive's Closed date also gets a new utility class, `nowrap` (`cases/case-table.tsx`; `lib/case-table.test.ts` is updated).
+       3. **On a phone, the first column of a table inside a card's body keeps 9em** (`.panel-body > .table-scroll > .inner-table td:first-child`, under 600 px of `app`). The mail assistant's counts had squeezed "Add to a case" to one word a line. The rule also helps the letters, papers and attachments tables.
+       Nothing else looked dated: no framed page has uppercase labels, dotted rules, side bars, or mono outside verbatim text. The history copy itself keeps its paper look, by design.
+     - The step's preview generator is a plain node script, kept in the build session's scratchpad (`print-baseline/zz-preview-history.mjs.txt`). It wraps the four print fixtures with the CSS inlined, in light and with dark forced on. It also writes one with the issue form open, showing a copy just issued, the caution, a replacement and an error. The other fifteen pages came from the earlier steps' generators, run again unchanged.
+     - Checked:
+       - typecheck: 12/12;
+       - web: 31 files, 645 tests (638 before, plus 7);
+       - core: 960 passed, 1 skipped, and the 1 known date-dependent failure in `assistant.service.test.ts`;
+       - contracts, config and db pass; vocabulary and migrations pass;
+       - PDF comparison with `dashboard.css` in the CSS: ALL IDENTICAL (7, 3, 2 and 1 pages), in light and with dark forced on.
 
 ---
 

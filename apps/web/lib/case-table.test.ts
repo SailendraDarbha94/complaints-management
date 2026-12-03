@@ -106,7 +106,7 @@ describe('CaseTable on the Archive (archive)', () => {
     const html = render([closed], true);
     expect(html).toContain('<td>Settled between the parties</td>');
     expect(html).toContain('<a href="/cases/case-1" class="case-link">KSDC/2026/0014</a>');
-    expect(html).toMatch(/<td>20 Nov 2026<\/td>/);
+    expect(html).toMatch(/<td class="nowrap">20 Nov 2026<\/td>/);
     expect(html).not.toContain('Waiting on');
   });
 

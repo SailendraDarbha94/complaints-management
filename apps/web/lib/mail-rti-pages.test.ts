@@ -359,7 +359,8 @@ describe('screens.css, second half', () => {
 
   it('has no viewport breakpoint left: every one is a container query on the content area', () => {
     const media = [...css.matchAll(/@media\s*([^{]+)\{/g)].map((m) => (m[1] ?? '').trim());
-    for (const q of media) expect(q).toBe('(forced-colors: active)');
+    // `screen` is the Case history's on-screen block (step 9), not a breakpoint.
+    for (const q of media) expect(['(forced-colors: active)', 'screen']).toContain(q);
     expect(css).toMatch(/@container app \(max-width: 760px\) \{\s*\.intake-head-actions/);
   });
 
