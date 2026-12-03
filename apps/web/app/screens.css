@@ -763,31 +763,45 @@ label.checkbox {
   flex-wrap: wrap;
 }
 
-/* ── Today: acting on a row without leaving the queue ─────────────────── */
+/* ── Follow-ups: acting on a row without leaving the queue ───────────────
+ *
+ * Done, Snooze, Drop and Decide as a small row of buttons. Each looks 32 px tall; a clear
+ * ::after reaches 44 px, so they are easy to press without making every row tall (plan 4.1
+ * rule 9). The confirm steps (a date, a reason) are full-size fields.
+ */
 
 .row-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  align-self: start;
+  gap: 8px;
 }
 
 .row-actions button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--r-md);
+  background: var(--neutral-chip-bg);
+  color: var(--ink);
   font-family: var(--f-body);
-  font-size: 11px;
+  font-size: var(--fs-subhead);
   font-weight: 600;
-  padding: 3px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: none;
-  color: var(--ink-3);
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
 }
-.row-actions button:hover,
-.row-actions button:focus-visible {
-  border-color: var(--rule);
-  background: var(--surface);
-  color: var(--stamp);
+.row-actions button::after,
+.row-decide::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+.row-actions button:hover:not(:disabled) {
+  background: linear-gradient(var(--fill-pressed), var(--fill-pressed)), var(--neutral-chip-bg);
 }
 .row-actions button:disabled {
   opacity: 0.45;
@@ -801,68 +815,93 @@ label.checkbox {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px 12px;
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px dotted var(--rule-soft);
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-soft);
 }
 .row-form label {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
+  gap: 4px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   font-weight: 600;
   color: var(--ink-2);
   flex: 1 1 16rem;
 }
 .row-form input {
-  font-family: var(--f-body);
-  font-size: 13px;
-  font-weight: 400;
-  padding: 5px 8px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: var(--paper);
+  min-height: var(--hit);
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-field);
+  background: var(--field);
   color: var(--ink);
+  font-family: var(--f-body);
+  font-size: var(--fs-body);
+  font-weight: 400;
 }
 .row-form button[type='submit'] {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--r-md);
+  background: var(--accent-fill);
+  color: var(--on-accent);
   font-family: var(--f-body);
-  font-size: 12px;
+  font-size: var(--fs-body);
   font-weight: 600;
-  padding: 6px 12px;
-  border: 1px solid var(--stamp);
-  border-radius: 4px;
-  background: var(--stamp);
-  color: #fff;
   cursor: pointer;
+}
+.row-form button[type='submit']:hover:not(:disabled) {
+  background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), var(--accent-fill);
 }
 .row-form button[type='submit']:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.row-form .link-button {
+  min-height: var(--hit);
+  font-size: var(--fs-body);
+}
+.row-form .form-error,
+.row-actions .form-error {
+  flex-basis: 100%;
+}
 
-@media (max-width: 760px) {
+/* A narrow content area: the buttons move under the row's words. */
+@container app (max-width: 760px) {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .row-actions {
     grid-column: 1 / -1;
-    margin-top: 6px;
+  }
+  /* Beside a title that wraps, the chip stays level with its first line. */
+  .row > .age {
+    align-self: start;
+    margin-top: 3px;
   }
 }
 
 .row-decide {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 8px;
-  border: 1px solid var(--stamp);
-  border-radius: 3px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--stamp-soft);
   color: var(--stamp);
+  font-size: var(--fs-subhead);
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease);
 }
-.row-decide:hover,
-.row-decide:focus-visible {
-  background: var(--stamp-soft);
+.row-decide:hover {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--stamp-soft);
 }
 
 /* ── RTI ────────────────────────────────────────────────────────────────────

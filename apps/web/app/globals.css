@@ -281,43 +281,52 @@ body {
   padding: 28px 20px 80px;
 }
 
-/* ── Masthead ─────────────────────────────────────────────────────────── */
+/* ── Masthead ───────────────────────────────────────────────────────────────
+ *
+ * The header of Follow-ups, sign-in and the notice page: a large title, with the date at the
+ * right on Follow-ups and the council's name above it on the two sign-in pages.
+ */
 
 .masthead {
-  border-bottom: 2px solid var(--ink);
-  padding-bottom: 14px;
-  margin-bottom: 18px;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px 20px;
+  gap: 4px 24px;
+  margin-bottom: 20px;
 }
 
 .masthead h1 {
   margin: 0;
-  font-size: 1.35rem;
-  letter-spacing: -0.015em;
+  font-size: var(--fs-large-title);
+  line-height: var(--lh-large-title);
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .masthead .council {
-  font-family: var(--f-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--stamp);
   display: block;
   margin-bottom: 4px;
-}
-
-.masthead .date {
-  font-family: var(--f-mono);
-  font-size: 12px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
   color: var(--ink-3);
 }
 
-/* ── Banners ──────────────────────────────────────────────────────────── */
+.masthead .date {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+
+/* ── Banners ──────────────────────────────────────────────────────────────
+ *
+ * .banner, .banner-ok, .banner-bad, .banner-demo and .tag are frozen: the "Not printed"
+ * refusal on the Case history prints with them (plan 4.1 rule 3). The new look - a rounded
+ * tinted card, an icon, a bold lead word and the sentence, no coloured border - is written
+ * under .ui, which no history page carries.
+ */
 
 .banner {
   display: flex;
@@ -365,41 +374,101 @@ body {
   color: var(--amber);
 }
 
-/* ── Summary strip ────────────────────────────────────────────────────── */
+.ui .banner {
+  --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5.5M12 7.6v.1'/%3E%3C/svg%3E");
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: none;
+  border-radius: var(--r-lg);
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  color: var(--ink);
+}
+/* The sentence sits beside the lead word, and drops under it when the card is narrow. */
+.ui .banner > .tag + span {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.ui .banner .tag {
+  font-family: var(--f-body);
+  font-size: var(--fs-callout);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* The icon is drawn from the lead word's colour, so each banner's icon matches its words:
+   a tick when all is well, an exclamation for a warning, an "i" otherwise. */
+.ui .banner .tag::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  background: currentColor;
+  -webkit-mask: var(--banner-icon) center / contain no-repeat;
+  mask: var(--banner-icon) center / contain no-repeat;
+}
+.ui .banner-bad,
+.ui .banner-demo {
+  --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E");
+}
+.ui .banner-ok {
+  --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='m8.5 12.2 2.4 2.4 4.6-4.9'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) {
+  /* The tint is dropped in a high-contrast theme; an outline keeps the card a card. */
+  .ui .banner {
+    border: 1px solid CanvasText;
+  }
+  .ui .banner .tag::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* ── Summary tiles ────────────────────────────────────────────────────────
+ *
+ * Follow-ups' five counts and the mail assistant's four: a row of compact tiles, two to a
+ * row on a phone, where an odd last tile takes the whole row.
+ */
 
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--surface);
-  margin: 14px 0 26px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 16px 0 28px;
 }
 
 .summary .cell {
-  padding: 12px 14px;
-  border-right: 1px solid var(--rule-soft);
-}
-.summary .cell:last-child {
-  border-right: none;
+  min-width: 0;
+  padding: 12px 16px 14px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 
+/* Proportional figures, as on the Dashboard's tiles. */
 .summary .v {
-  font-family: var(--f-mono);
-  font-size: 1.3rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
   display: block;
-  line-height: 1.15;
+  font-size: var(--fs-title-1);
+  line-height: var(--lh-title-1);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: normal;
+  overflow-wrap: anywhere;
 }
 .summary .k {
-  font-size: 10px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--ink-3);
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 500;
+  color: var(--ink-2);
 }
 .v-decision {
   color: var(--stamp);
@@ -410,38 +479,62 @@ body {
 .v-today {
   color: var(--amber);
 }
+/* Follow-ups' snoozed tile: "· 2 late" counts snoozed follow-ups already past their date. It
+   is an overdue count, so it is red (plan 3.9 item 7). */
+.late-count {
+  color: var(--seal);
+  font-size: var(--fs-callout);
+  line-height: var(--lh-callout);
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
 
-/* ── Groups ───────────────────────────────────────────────────────────── */
+@container app (max-width: 639px) {
+  .summary {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .summary .cell:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── Groups and rows ──────────────────────────────────────────────────────
+ *
+ * Each group is an inset card: its name as the card's title, the count beside it in grey,
+ * then the rows with inset hairlines between them, as in an Apple grouped list.
+ */
 
 .group {
-  margin-bottom: 22px;
-  border: 1px solid var(--rule);
-  border-radius: 5px;
+  margin-bottom: 20px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-1);
   overflow: hidden;
 }
 
 .group-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
-  padding: 10px 15px;
-  background: var(--surface-sunk);
-  border-bottom: 1px solid var(--rule);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  gap: 4px 8px;
+  padding: 14px 20px 6px;
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .group-head .n {
-  font-family: var(--f-mono);
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-3);
-  text-transform: none;
 }
 
+/* The title takes the group's meaning: blue waits on a decision, red is overdue, amber is
+   due today. Every other group - by date or by who is being chased - is neutral. */
 .g-needs_decision {
   color: var(--stamp);
 }
@@ -453,44 +546,65 @@ body {
 }
 .g-this_week,
 .g-later,
-.g-snoozed {
-  color: var(--ink-3);
+.g-snoozed,
+.g-council_officer,
+.g-respondent,
+.g-complainant,
+.g-expert_body,
+.g-committee,
+.g-nobody {
+  color: var(--ink);
 }
 
 .row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 4px 14px;
-  align-items: baseline;
-  padding: 10px 15px;
+  gap: 8px 16px;
+  align-items: center;
+  min-height: 56px;
+  padding: 12px 20px;
 }
-.row + .row {
-  border-top: 1px dotted var(--rule-soft);
+.row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 0;
+  border-top: 1px solid var(--rule-soft);
 }
 
 .row .t {
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .row .meta {
-  font-family: var(--f-mono);
-  font-size: 11px;
-  color: var(--ink-3);
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
+  font-family: var(--f-body);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
 }
 .row .meta a {
-  color: var(--ink-3);
+  color: var(--stamp);
 }
 
+/* The age chip: words in a soft tint, coloured by the row's urgency. */
 .age {
-  font-family: var(--f-mono);
-  font-size: 11px;
+  font-family: var(--f-body);
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  padding: 2px 8px;
-  border-radius: 3px;
-  align-self: start;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  align-self: center;
 }
 .age-overdue {
   color: var(--seal);
@@ -507,95 +621,147 @@ body {
 .age-this_week,
 .age-later,
 .age-snoozed {
-  color: var(--ink-3);
-  background: var(--surface-sunk);
+  color: var(--neutral-chip-ink);
+  background: var(--neutral-chip-bg);
 }
 
+/* Neutral: a statutory clock is a fact about the item, not a sign that it is late (2.5). */
 .statutory {
-  color: var(--seal);
-  font-weight: 600;
+  color: var(--ink-3);
+  font-weight: 500;
 }
 
 /* ── Empty and error states ───────────────────────────────────────────── */
 
 .empty {
-  border: 1px dashed var(--rule);
-  border-radius: 5px;
-  padding: 34px 20px;
+  padding: 40px 24px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
   text-align: center;
   color: var(--ink-2);
-  background: var(--surface);
 }
 .empty strong {
   display: block;
-  font-size: 1.05rem;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
   color: var(--ink);
 }
 
+/* Something failed: ink words with the alert icon, not red - red means a party is overdue. */
 .error {
-  border: 1px solid var(--seal);
-  border-left-width: 3px;
+  padding: 20px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  border-radius: 0 4px 4px 0;
-  padding: 16px 18px;
+  box-shadow: var(--shadow-1);
 }
 .error h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 8px;
-  font-size: 1rem;
-  color: var(--seal);
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+.error h2 .icon {
+  flex: none;
+  color: var(--ink-2);
+}
+.error p {
+  margin: 0;
 }
 .error pre {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-sunk);
   font-family: var(--f-mono);
-  font-size: 12px;
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--ink-2);
-  margin: 8px 0 0;
+}
+.error .error-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 8px;
+}
+.error .error-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  text-decoration: none;
+}
+.error .logout {
+  max-width: 240px;
+  margin-top: 8px;
 }
 
+/* A section's name above its cards: sentence case, small and grey, as on the Dashboard. */
 .section-label {
-  font-family: var(--f-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  margin: 30px 0 10px;
+  margin: 32px 0 12px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
-/* ── Sign in ──────────────────────────────────────────────────────────── */
+/* ── Sign in ──────────────────────────────────────────────────────────────
+ *
+ * The sign-in and notice pages: no sidebar, a centred 400 px card on the grey page.
+ */
 
 .signin-shell {
-  max-width: 420px;
+  max-width: 440px;
+  padding-top: max(48px, 10vh);
+}
+
+.signin-shell .masthead {
+  display: block;
+  text-align: center;
+  margin-bottom: 24px;
 }
 
 .signin-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  border: 1px solid var(--rule);
-  border-radius: 5px;
+  gap: 8px;
+  padding: 24px;
+  border: var(--card-border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  padding: 22px;
+  box-shadow: var(--shadow-1);
 }
 
 .signin-form label {
-  font-size: 13px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   font-weight: 600;
 }
-
-.signin-form input {
-  font-family: var(--f-body);
-  font-size: 15px;
-  padding: 9px 11px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
+.signin-form label:not(:first-child) {
+  margin-top: 8px;
 }
 
-.signin-form input:focus-visible {
-  outline: 2px solid var(--stamp);
-  outline-offset: 1px;
+/* 17 px text: anything under 16 px makes a phone zoom the page when the field is touched. */
+.signin-form input {
+  min-height: var(--hit);
+  padding: 10px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-field);
+  background: var(--field);
+  font-family: var(--f-body);
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--ink);
 }
 
 /* A six-digit code is read back digit by digit; monospace and wide tracking make that
@@ -608,21 +774,49 @@ body {
 }
 
 .signin-form button[type='submit'] {
-  font-family: var(--f-body);
-  font-size: 14px;
-  font-weight: 600;
-  padding: 10px 14px;
-  border: 1px solid var(--accent-fill);
-  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
+  margin-top: 8px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--r-md);
   /* The fill, not the text blue: white on dark mode's text-safe #409cff is only 2.6:1. */
   background: var(--accent-fill);
   color: var(--on-accent);
+  font-family: var(--f-body);
+  font-size: var(--fs-body);
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.signin-form button[type='submit']:hover:not(:disabled) {
+  background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), var(--accent-fill);
+}
+.signin-form button[type='submit']:active:not(:disabled) {
+  background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2)), var(--accent-fill);
 }
 
 .signin-form button[type='submit']:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.signin-form .form-note {
+  margin: 4px 0 0;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-3);
+}
+.signin-form .link-button {
+  align-self: center;
+  font-size: var(--fs-body);
+}
+
+/* The notice page: the same card, its words centred. */
+.signin-shell .empty p {
+  margin: 8px 0 0;
 }
 
 /* ── Waiting ──────────────────────────────────────────────────────────────
@@ -631,6 +825,7 @@ body {
  * click during a save is a second write, so anything in motion has to look it.
  */
 
+/* A faint track with the turning arc in the text's colour. */
 .spinner {
   display: inline-block;
   flex: none;
@@ -638,10 +833,10 @@ body {
   height: 0.9em;
   margin-right: 0.45em;
   vertical-align: -0.12em;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
-  animation: spin 0.7s linear infinite;
+  animation: spin 0.8s linear infinite;
 }
 /* In a link it follows the text; in a button it leads it. */
 a .spinner {
@@ -702,12 +897,15 @@ body:has(.nav-progress.active) {
   cursor: progress;
 }
 
+/* While a page loads: the spinner and "Loading…", centred in the content area. */
 .page-loading {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding: 48px 0;
-  font-size: 14px;
+  padding: 96px 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   color: var(--ink-3);
 }
 .page-loading .spinner {
@@ -732,20 +930,37 @@ body:has(.nav-progress.active) {
   }
 }
 
+/* A text button: accent words, no box. It looks 32 px tall; a clear ::after reaches 44 px,
+   so it is easy to press without crowding the line it sits on (plan 4.1 rule 9). */
 .link-button {
-  background: none;
-  border: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   padding: 0;
+  border: none;
+  background: none;
   color: var(--stamp);
   font-family: var(--f-body);
-  font-size: 13px;
-  text-decoration: underline;
+  font-size: var(--fs-subhead);
+  font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
+}
+.link-button::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .link-button.inline {
-  font-family: var(--f-mono);
-  font-size: 11px;
+  min-height: 0;
+  font-family: var(--f-body);
+  font-size: inherit;
 }
 
 .form-error {
@@ -753,25 +968,27 @@ body:has(.nav-progress.active) {
   font-size: 13px;
   color: var(--seal);
   background: var(--seal-soft);
-  border-radius: 3px;
-  padding: 8px 10px;
+  border-radius: var(--r-md);
+  padding: 8px 12px;
 }
 
 .form-note {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
   color: var(--ink-3);
-  line-height: 1.5;
 }
 
+/* The notice page's "name · Log out" line. */
 .whoami {
-  font-family: var(--f-mono);
-  font-size: 11px;
-  color: var(--ink-3);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-2);
 }
-/* Sign-out failing is rare, and the one thing in the masthead that must not look muted. */
+/* Log-out failing is rare, and the one thing on the line that must not look muted. */
 .whoami [role='alert'] {
-  color: var(--seal);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* ── App frame ────────────────────────────────────────────────────────────

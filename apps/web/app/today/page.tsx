@@ -5,42 +5,46 @@ import {
   isUnauthorized,
   type QueueGroup,
   type QueueItem,
-  type Session,
   type TodayResponse,
 } from '@/lib/api';
+import { longDate } from '@/lib/dashboard-chart';
+import { lastRanWords } from '@/lib/ticker-words';
+import { AlertIcon } from '../components/icons';
 import { officerOnly } from '../components/officer-only';
 import { PendingLink } from '../components/pending-link';
-import { SignOutButton } from '../components/sign-out';
+import { LogOutButton } from '../components/sign-out';
 import { RowActions, RowActionsScope } from './row-actions';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Today.
+ * Follow-ups (this page was called Today; the sidebar names it Follow-ups).
  *
  * One list, grouped by who you are chasing, sorted by how late they are. In Phase 1 this
  * screen IS the product: the officer opens it and knows what to do, which is the thing
- * the paper register could never tell them.
+ * the paper register could never tell them. The Dashboard shows the most urgent of these
+ * rows; the Done, Snooze, Drop and Decide controls are only here.
  */
 export default async function TodayPage() {
   let gate: Awaited<ReturnType<typeof officerOnly>>;
   try {
     gate = await officerOnly();
   } catch (err) {
-    // Its trip to /signin is passed on; an API that did not answer is said here, as before.
+    // Its trip to /signin is passed on. Anything else: the session could not be read, so the
+    // layout could not draw the sidebar either, and the card brings its own Log out.
     unstable_rethrow(err);
-    return <ErrorState error={err} />;
+    return <ErrorState error={err} framed={false} />;
   }
   if (gate.notice) return gate.notice;
-  const session: Session = gate.session;
 
   let data: TodayResponse;
   try {
     data = await fetchToday();
   } catch (err) {
+    unstable_rethrow(err);
     // An expired session is not an error to show the officer; it is a sign-in page.
     if (isUnauthorized(err)) redirect('/signin');
-    return <ErrorState error={err} />;
+    return <ErrorState error={err} framed />;
   }
 
   const { summary, byUrgency, ticker } = data;
@@ -49,51 +53,36 @@ export default async function TodayPage() {
   return (
     <main className="shell">
       <header className="masthead">
-        <div>
-          <span className="council">Karnataka State Dental Council</span>
-          <h1>Today</h1>
-          <nav className="crumbs" style={{ marginTop: 6, marginBottom: 0 }}>
-            <PendingLink href="/intake">Inward mail</PendingLink>
-            <span aria-hidden="true">/</span>
-            <PendingLink href="/cases">Cases</PendingLink>
-            <span aria-hidden="true">/</span>
-            <PendingLink href="/rti">RTI</PendingLink>
-            <span aria-hidden="true">/</span>
-            <PendingLink href="/register">Register</PendingLink>
-          </nav>
-        </div>
-        <span className="date">
-          {formatLongDate(summary.today)}
-          <br />
-          <SignOutButton
-            apiUrl={process.env.NEXT_PUBLIC_API_URL ?? API_URL}
-            name={session.user.name}
-          />
-        </span>
+        <h1>Follow-ups</h1>
+        <p className="date">{longDate(summary.today)}</p>
       </header>
 
-      <TickerBanner ticker={ticker} />
+      <TickerBanner ticker={ticker} today={summary.today} />
 
       {/* Until the four authorisation artefacts are filed, everything here is demo data. */}
       <div className="banner banner-demo">
         <span className="tag">Demo data</span>
         <span>
-          This council is not yet authorised for production records. The paper register
-          remains the legal record.
+          This council is not yet authorised for production records. The paper register remains the
+          legal record.
         </span>
       </div>
 
+      {/* Red, amber and blue only when there is something to count: red means a party is
+          overdue, and a red 0 would say so falsely. */}
       <div className="summary">
         <div className="cell">
-          <span className="v v-decision">{summary.needsDecision}</span>
+          <span className={summary.needsDecision > 0 ? 'v v-decision' : 'v'}>
+            {summary.needsDecision}
+          </span>
           <span className="k">Needs a decision</span>
         </div>
         <div className="cell">
-          <span className="v v-overdue">{summary.overdue}</span>
+          <span className={summary.overdue > 0 ? 'v v-overdue' : 'v'}>{summary.overdue}</span>
           <span className="k">Overdue</span>
         </div>
         <div className="cell">
-          <span className="v v-today">{summary.dueToday}</span>
+          <span className={summary.dueToday > 0 ? 'v v-today' : 'v'}>{summary.dueToday}</span>
           <span className="k">Due today</span>
         </div>
         <div className="cell">
@@ -103,11 +92,9 @@ export default async function TodayPage() {
         <div className="cell">
           <span className="v">
             {summary.snoozed}
+            {/* Snoozing never moves the due date: these are overdue, so they keep the red. */}
             {summary.snoozedOverdue > 0 && (
-              <span className="statutory" style={{ fontSize: '0.72em' }}>
-                {' '}
-                · {summary.snoozedOverdue} late
-              </span>
+              <span className="late-count"> · {summary.snoozedOverdue} late</span>
             )}
           </span>
           <span className="k">Snoozed</span>
@@ -117,7 +104,7 @@ export default async function TodayPage() {
       {empty ? (
         <div className="empty">
           <strong>Nothing is waiting on anyone.</strong>
-          Every open case has a next step scheduled, and none of them is due yet.
+          Nothing is scheduled: no open case or RTI has a follow-up waiting.
         </div>
       ) : (
         // Most reminders appear in both lists; the scope keeps one copy's buttons held
@@ -127,20 +114,24 @@ export default async function TodayPage() {
             <Group key={group.key} group={group} />
           ))}
 
-          <p className="section-label">By who you are chasing</p>
-          {data.byWaitingOn.map((group) => (
-            <Group key={`w-${group.key}`} group={group} showUrgencyChip />
-          ))}
+          {data.byWaitingOn.length > 0 && (
+            <>
+              <p className="section-label">By who you are chasing</p>
+              {data.byWaitingOn.map((group) => (
+                <Group key={`w-${group.key}`} group={group} />
+              ))}
+            </>
+          )}
         </RowActionsScope>
       )}
     </main>
   );
 }
 
-function TickerBanner({ ticker }: { ticker: TodayResponse['ticker'] }) {
+function TickerBanner({ ticker, today }: { ticker: TodayResponse['ticker']; today: string }) {
   // A silently dead ticker recreates the exact pain this product exists to remove, so its
   // status is visible to the person most harmed by it, depending on no alerting at all.
-  if (ticker.stale) {
+  if (ticker.stale || !ticker.lastSuccessAt) {
     return (
       <div className="banner banner-bad">
         <span className="tag">Reminders</span>
@@ -155,12 +146,13 @@ function TickerBanner({ ticker }: { ticker: TodayResponse['ticker'] }) {
   return (
     <div className="banner banner-ok">
       <span className="tag">Reminders</span>
-      <span>Last ran {formatTime(ticker.lastSuccessAt!)} today.</span>
+      {/* "today", "yesterday" or the date: the job may last have run before midnight. */}
+      <span>Last ran {lastRanWords(ticker.lastSuccessAt, today)}.</span>
     </div>
   );
 }
 
-function Group({ group, showUrgencyChip }: { group: QueueGroup; showUrgencyChip?: boolean }) {
+function Group({ group }: { group: QueueGroup }) {
   return (
     <section className="group">
       <div className={`group-head g-${group.key}`}>
@@ -171,14 +163,13 @@ function Group({ group, showUrgencyChip }: { group: QueueGroup; showUrgencyChip?
         </span>
       </div>
       {group.items.map((item) => (
-        <Row key={`${group.key}-${item.followUpId}`} item={item} showUrgencyChip={showUrgencyChip} />
+        <Row key={`${group.key}-${item.followUpId}`} item={item} />
       ))}
     </section>
   );
 }
 
-function Row({ item, showUrgencyChip }: { item: QueueItem; showUrgencyChip?: boolean }) {
-  const chipKey = showUrgencyChip ? item.urgency : item.urgency;
+function Row({ item }: { item: QueueItem }) {
   return (
     <div className="row">
       <div className="t">
@@ -190,20 +181,24 @@ function Row({ item, showUrgencyChip }: { item: QueueItem; showUrgencyChip?: boo
               {item.caseNumber}
             </PendingLink>
           ) : item.rtiRequestId && item.rtiNo ? (
-            // An RTI timer belongs to an application, not to a case. The Today screen is
-            // still one list: an officer with four complaints and an RTI application does
-            // not keep two queues in their head, and a statutory deadline on a separate
-            // screen is a statutory deadline nobody looks at.
+            // An RTI timer belongs to an application, not to a case. Follow-ups is still
+            // one list: an officer with four complaints and an RTI application does not
+            // keep two queues in their head, and a statutory deadline on a separate screen
+            // is a statutory deadline nobody looks at.
             <PendingLink className="case-link" href={`/rti/${item.rtiRequestId}`}>
               {item.rtiNo}
             </PendingLink>
           ) : (
             (item.caseNumber ?? 'No case')
           )}
-          {item.rtiDueOn && item.rtiDueOn !== item.dueOn && ` · statutory date ${shortDate(item.rtiDueOn)}`}
+          {item.rtiDueOn &&
+            item.rtiDueOn !== item.dueOn &&
+            ` · statutory date ${shortDate(item.rtiDueOn)}`}
           {item.caseSummary && ` · ${truncate(item.caseSummary, 60)}`}
           {item.escalationLevel > 0 && ` · reminder ${item.escalationLevel + 1}`}
-          {item.caseQuietDays != null && item.caseQuietDays > 0 && ` · quiet ${item.caseQuietDays}d`}
+          {item.caseQuietDays != null &&
+            item.caseQuietDays > 0 &&
+            ` · quiet ${item.caseQuietDays}d`}
           {item.partyMobile && (
             <>
               {' · '}
@@ -212,7 +207,7 @@ function Row({ item, showUrgencyChip }: { item: QueueItem; showUrgencyChip?: boo
           )}
         </span>
       </div>
-      <span className={`age age-${chipKey}`}>{ageLabel(item)}</span>
+      <span className={`age age-${item.urgency}`}>{ageLabel(item)}</span>
       <RowActions
         followUpId={item.followUpId}
         title={item.title}
@@ -225,28 +220,41 @@ function Row({ item, showUrgencyChip }: { item: QueueItem; showUrgencyChip?: boo
 
 function ageLabel(item: QueueItem): string {
   if (item.urgency === 'needs_decision') return 'decide';
-  if (item.urgency === 'snoozed') return item.snoozedUntil ? `until ${shortDate(item.snoozedUntil)}` : 'snoozed';
+  if (item.urgency === 'snoozed')
+    return item.snoozedUntil ? `until ${shortDate(item.snoozedUntil)}` : 'snoozed';
   if (item.daysOverdue > 0) return `+${item.daysOverdue}d`;
   if (item.urgency === 'due_today') return 'today';
   return shortDate(item.dueOn);
 }
 
-function ErrorState({ error }: { error: unknown }) {
+/**
+ * Follow-ups could not be loaded (as the Dashboard's card, plan 1.2 G and 3.9). `framed` says
+ * whether the layout drew the sidebar: it did when only the queue failed; it could not when
+ * the session itself could not be read, and then this card carries Log out, so the officer is
+ * never stuck.
+ */
+function ErrorState({ error, framed }: { error: unknown; framed: boolean }) {
   return (
-    <main className="shell">
+    <main className={framed ? 'shell' : 'shell ui'}>
       <header className="masthead">
-        <div>
-          <span className="council">Karnataka State Dental Council</span>
-          <h1>Today</h1>
-        </div>
+        <h1>Follow-ups</h1>
       </header>
-      <div className="error">
-        <h2>The queue could not be loaded</h2>
+      <section className="error">
+        <h2>
+          <AlertIcon />
+          Follow-ups could not be loaded
+        </h2>
         <p>
-          The API did not answer. Check that it is running on <code>{API_URL}</code>.
+          Something went wrong while reading the register. Try again in a moment; if it keeps
+          happening, tell whoever looks after this website.
         </p>
         <pre>{error instanceof Error ? error.message : String(error)}</pre>
-      </div>
+        <p className="error-links">
+          <a href="/today">Try again</a>
+          <PendingLink href="/">Dashboard</PendingLink>
+        </p>
+        {!framed && <LogOutButton apiUrl={process.env.NEXT_PUBLIC_API_URL ?? API_URL} />}
+      </section>
     </main>
   );
 }
@@ -255,30 +263,11 @@ function truncate(s: string, n: number): string {
   return s.length <= n ? s : `${s.slice(0, n - 1)}…`;
 }
 
-function formatLongDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
 function shortDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
-  });
-}
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
   });
 }
