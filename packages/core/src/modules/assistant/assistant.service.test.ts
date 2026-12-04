@@ -262,6 +262,9 @@ async function arriveDirect(
   return out.mailMessageId;
 }
 
+/** The date line of every copy arriveCopy makes: 10:14 in India on 7 October 2026. */
+const COPY_DATE = 'Wed, 7 Oct 2026 10:14:00 +0530';
+
 /**
  * A letter the Council sent from its own address to somebody outside it, with the intake
  * mailbox in Cc - a copy of a Council letter, as the register recognises one.
@@ -281,7 +284,7 @@ async function arriveCopy(
       `Cc: intake@${council}.test`,
       `Subject: ${subject}`,
       `Message-ID: <asst-copy-${TAG}-${seq}@mail.test>`,
-      'Date: Wed, 7 Oct 2026 10:14:00 +0530',
+      `Date: ${COPY_DATE}`,
       'Content-Type: text/plain; charset=utf-8',
       '',
       body,
@@ -296,13 +299,21 @@ async function arriveCopy(
   return out.mailMessageId;
 }
 
+/**
+ * When sendDocumentsLetter records its letter as sent: 09:30 in India on the morning of
+ * COPY_DATE, so a copy from arriveCopy falls within the fortnight around it
+ * (findRecordedLetter) on whatever day the tests run. It was "yesterday", which matched the
+ * copy only until late October 2026.
+ */
+const DOCUMENTS_LETTER_SENT_AT = new Date('2026-10-07T04:00:00Z');
+
 /** The documents letter, drafted on the case and confirmed sent - "I have sent this". */
 async function sendDocumentsLetter(c: EngineContext, caseFileId: string): Promise<string> {
   return asOfficer(c, async (tx) => {
     const draft = await correspondence.draft(tx, c, { caseFileId, kind: 'request_docs' });
     await correspondence.markSent(tx, c, {
       correspondenceId: draft.correspondenceId,
-      sentAt: new Date(Date.now() - 24 * 3600_000),
+      sentAt: DOCUMENTS_LETTER_SENT_AT,
     });
     return draft.correspondenceId;
   });
