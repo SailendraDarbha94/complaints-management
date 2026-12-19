@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NAV_ITEMS, activeHref, initials, sectionTitle } from '@/lib/nav';
 import { navBadge, type NavBadge, type NavCounts } from '@/lib/nav-counts';
 import type { FrameIdentity } from '@/lib/frame-identity';
-import { CloseIcon, MenuIcon, NAV_ICONS } from './icons';
+import { AlertIcon, CloseIcon, MenuIcon, NAV_ICONS } from './icons';
 import { PendingLink } from './pending-link';
 import { LogOutButton } from './sign-out';
 
@@ -19,14 +19,21 @@ function samePage(href: string, pathname: string): boolean {
 /**
  * A link's count: the digits in a capsule at the row's right end, hidden from screen
  * readers, and the same number in words, visually hidden, read as part of the link's name -
- * "Cases, 4 open". Red only for lateness (globals.css, "App frame").
+ * "Cases 4 open". Red only for lateness (globals.css, "App frame"), and never red alone: a
+ * late capsule leads with the alert icon the site puts beside anything overdue, so it still
+ * stands out to an officer who cannot tell red, and in a high-contrast theme.
+ *
+ * The words start with a space, not a comma: the label and the words are separate boxes
+ * (the link is a flex row), and Chrome already puts a space between them in the link's name,
+ * which made ", 4 open" read "Cases , 4 open" on a braille display.
  */
 function CountBadge({ badge }: { badge: NavBadge }) {
   const tone = badge.late ? ' app-nav-badge-late' : badge.zero ? ' app-nav-badge-zero' : '';
   return (
     <>
-      <span className="app-nav-words">{`, ${badge.words}`}</span>
+      <span className="app-nav-words">{` ${badge.words}`}</span>
       <span className={`app-nav-badge${tone}`} aria-hidden="true">
+        {badge.late && <AlertIcon />}
         {badge.text}
       </span>
     </>

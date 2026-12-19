@@ -33,9 +33,9 @@ export interface DashboardTiles {
   respondentsAwaitingReply: number;
   /** RTI applications neither replied to nor closed: the RTI page's "open". */
   rtiPending: number;
-  /** Of those, due between today and today + 7, both included. */
+  /** Of those, not transferred and due between today and today + 7, both included. */
   rtiDueWithin7: number;
-  /** Of those, due before today. */
+  /** Of those, not transferred and due before today. */
   rtiPastDue: number;
   /** Closed (not cancelled) since 1 April of the current financial year, read in IST. */
   closedThisYear: number;
@@ -96,8 +96,16 @@ const closedCase = (cid: string): SQL =>
 const openRti = (cid: string): SQL =>
   sql`r.council_id = ${cid}::uuid AND r.closed_at IS NULL AND r.reply_despatched_on IS NULL`;
 
-/** Of those, past its statutory date: the RTI page's daysRemaining < 0. */
-const rtiPastDue = (today: IsoDate): SQL => sql`r.due_on < ${today}::date`;
+/**
+ * Of those, still on this office's clock (`r`): not transferred under s.6(3). The RTI clock
+ * counts a transfer as answered (rti-clock.ts), so a transferred application is never due
+ * soon or late here, though the RTI page lists it as open until the letter to the applicant
+ * goes or the file is closed.
+ */
+const rtiOnClock = (): SQL => sql`r.transferred_on IS NULL`;
+
+/** Of those, past its statutory date: the RTI page's late list. */
+const rtiPastDue = (today: IsoDate): SQL => sql`${rtiOnClock()} AND r.due_on < ${today}::date`;
 
 /** Inward mail on the Waiting tray (`m`). */
 const waitingMail = (cid: string): SQL => sql`m.council_id = ${cid}::uuid AND m.status = 'unfiled'`;
@@ -142,7 +150,7 @@ export async function dashboard(
           AND c.deleted_at IS NULL AND c.state <> 'closed') AS cases_awaiting_reply,
       (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)}) AS rti_pending,
       (SELECT count(*)::int FROM rti_request r
-        WHERE ${openRti(cid)}
+        WHERE ${openRti(cid)} AND ${rtiOnClock()}
           AND r.due_on BETWEEN ${today}::date AND ${today}::date + 7) AS rti_due_within_7,
       (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)} AND ${rtiPastDue(today)}) AS rti_past_due,
       (SELECT count(*)::int FROM case_file c
@@ -251,7 +259,10 @@ export interface NavCounts {
   inwardMail: number;
   /** RTI: its "N open" - neither replied to nor closed. */
   rti: number;
-  /** Of those, past the statutory date. The only thing that turns the RTI badge red. */
+  /**
+   * Of those, past the statutory date and not transferred. The only thing that turns the
+   * RTI badge red.
+   */
   rtiLate: number;
   /** Archive: the closed cases, cancelled ones left out. */
   archive: number;

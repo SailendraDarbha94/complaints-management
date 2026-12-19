@@ -319,6 +319,24 @@ describe('red means a party is overdue, nothing else', () => {
     );
   });
 
+  it('never marks a transferred application late or due soon: the transfer answered it', async () => {
+    const moved = { transferred_to: 'Dental Council of India', transferred_on: '2026-11-04', state: 'transferred' };
+    st.rtis = {
+      requests: [
+        { ...rti({ id: 'q1', rti_no: 'RTI/2026-27/0001', ...moved }), clock: clock({ daysRemaining: -3 }) },
+        { ...rti({ id: 'q2', rti_no: 'RTI/2026-27/0002', ...moved }), clock: clock({ daysRemaining: 2 }) },
+      ],
+    };
+    const RtiPage = (await import('@/app/rti/page')).default;
+    const html = render(await RtiPage());
+    // Still listed as open, with its days, but no colour and no Deadlines banner.
+    expect(html).toContain('2 open, 0 answered.');
+    expect(html).toContain('<span class="rti-days ">3d over</span>');
+    expect(html).toContain('<span class="rti-days ">2d</span>');
+    expect(html).not.toMatch(/rti-days (late|soon)/);
+    expect(html).not.toContain('Deadlines');
+  });
+
   it('keeps a grave warning for a deemed refusal only, not for a life-or-liberty request', async () => {
     st.rtiFile = rtiFile(
       rti({ life_or_liberty: true, life_or_liberty_reason: 'An emergency hearing.' }),

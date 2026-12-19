@@ -40,8 +40,8 @@ export default async function RtiRegisterPage() {
 
   const live = data.requests.filter((r) => !r.closed_at && !r.reply_despatched_on);
   const answered = data.requests.filter((r) => r.closed_at || r.reply_despatched_on);
-  const late = live.filter((r) => r.clock.daysRemaining < 0);
-  const soon = live.filter((r) => r.clock.daysRemaining >= 0 && r.clock.daysRemaining <= 7);
+  const late = live.filter((r) => urgency(r) === 'late');
+  const soon = live.filter((r) => urgency(r) === 'soon');
 
   return (
     <main className="shell">
@@ -129,7 +129,7 @@ function Table({ title, rows, answered }: { title: string; rows: Row[]; answered
                     <span className="mono">{daysTaken(r)}</span>
                   ) : (
                     <>
-                      <span className={`rti-days ${urgencyClass(r.clock)}`}>
+                      <span className={`rti-days ${urgency(r) ?? ''}`}>
                         {r.clock.daysRemaining < 0
                           ? `${-r.clock.daysRemaining}d over`
                           : `${r.clock.daysRemaining}d`}
@@ -147,10 +147,18 @@ function Table({ title, rows, answered }: { title: string; rows: Row[]; answered
   );
 }
 
-function urgencyClass(clock: RtiClock): string {
-  if (clock.daysRemaining < 0) return 'late';
-  if (clock.daysRemaining <= 7) return 'soon';
-  return '';
+/**
+ * How near an open application is to its statutory date: past it, due within a week, or
+ * neither. A transfer under s.6(3) answers the application here - the RTI clock and the
+ * application's own page count it as answered - so a transferred one is neither, whatever
+ * its date, though it stays open until the letter to the applicant goes or the file closes.
+ * The Dashboard and the sidebar's RTI badge count with the same rule.
+ */
+function urgency(r: Row): 'late' | 'soon' | null {
+  if (r.transferred_on) return null;
+  if (r.clock.daysRemaining < 0) return 'late';
+  if (r.clock.daysRemaining <= 7) return 'soon';
+  return null;
 }
 
 function daysTaken(r: Row): string {

@@ -1155,7 +1155,8 @@ body:has(.nav-progress.active) {
  * A link's count (sidebar.tsx, CountBadge), after Apple's sidebar badges: a capsule at the
  * row's right end. Grey with secondary ink; quieter at zero; on the current page's row, that
  * row's accent tint. Red only for lateness - a reminder overdue, an RTI application past its
- * date - on any row (seal on seal-soft, 4.71; 5.71 dark). 20 px tall in a 44 px row, so the
+ * date - on any row (seal on seal-soft, 4.71; 5.71 dark), with the alert icon before the
+ * digits so that red is never the only sign. 20 px tall in a 44 px row, so the
  * row keeps its height and hit target; flex: none, so a long label wraps before it pushes the
  * capsule out; order: 1, so a followed link's spinner appears before it, not after.
  */
@@ -1191,8 +1192,19 @@ body:has(.nav-progress.active) {
 }
 .app-framed .app-nav .app-nav-badge-late,
 .app-framed .app-nav a[aria-current='page'] .app-nav-badge-late {
+  gap: 2px;
+  padding-left: 3px;
   background: var(--seal-soft);
   color: var(--seal);
+}
+/* Late is never told by colour alone: the alert icon leads the digits, in the capsule's own
+   ink, in every theme and in a high-contrast one (it is drawn in currentColor). */
+.app-framed .app-nav a .app-nav-badge-late .icon,
+.app-framed .app-nav a[aria-current='page'] .app-nav-badge-late .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.25;
+  color: inherit;
 }
 /* The count in words: part of the link's name for a screen reader, never seen. */
 .app-framed .app-nav-words {

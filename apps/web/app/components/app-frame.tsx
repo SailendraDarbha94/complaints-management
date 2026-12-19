@@ -22,7 +22,8 @@ import { useNavCounts } from './use-nav-counts';
  *
  * The sidebar's counts are kept here rather than in the sidebar: this frame stays mounted on
  * the bare pages, so leaving for a printed page and coming back neither loses them nor
- * shows the layout's older copy. `counts` is the layout's; none means no badges.
+ * shows the layout's older copy; logging out forgets them. `counts` is the layout's; none
+ * means no badges.
  */
 export function AppFrame({
   identity,
@@ -37,7 +38,7 @@ export function AppFrame({
 }) {
   const pathname = usePathname() ?? '/';
   const framed = identity !== null && !isBarePath(pathname);
-  const shown = useNavCounts({ server: counts, pathname, enabled: framed, apiUrl });
+  const shown = useNavCounts({ server: counts, pathname, signedIn: identity !== null, enabled: framed, apiUrl });
   return (
     <div className={framed ? 'app app-framed ui' : 'app'}>
       {framed && <Sidebar identity={identity} counts={shown} apiUrl={apiUrl} pathname={pathname} />}

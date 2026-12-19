@@ -23,8 +23,8 @@ import { dashboard, navCounts, type NavCounts } from './dashboard.js';
  * Cases page, not three or five. So every number here is checked against the very query
  * or service that page is drawn from, on a council seeded with one of every awkward kind -
  * on hold, closed by state, closed by a date alone, cancelled, entered from the book; mail
- * waiting, filed and set aside; RTI open, late, replied and closed; reminders of every
- * urgency, and one left live on a closed case - and the two red flags are right.
+ * waiting, filed and set aside; RTI open, late, transferred, replied and closed; reminders
+ * of every urgency, and one left live on a closed case - and the two red flags are right.
  *
  * Each test seeds its own council, because withCouncil commits and every count is
  * council-wide. One other council, seeded once with a row of every kind, sits beside them,
@@ -162,7 +162,8 @@ async function whatThePagesShow(tx: Tx, ctx: EngineContext) {
   const list = await workingCaseList(tx, ctx);
   // Inward mail: the Waiting tray, GET /v1/intake.
   const tray = await mail.tray(tx, ctx, 'unfiled');
-  // RTI: the register and its clock, split as apps/web/app/rti/page.tsx splits it.
+  // RTI: the register and its clock, split as apps/web/app/rti/page.tsx splits it - a
+  // transferred application is open but never late there.
   const register = await rti.list(tx, ctx, NOW);
   const live = register.filter((r) => !r.closed_at && !r.reply_despatched_on);
   // Follow-ups: the queue, and the Dashboard's "needs attention" drawn from it.
@@ -173,7 +174,7 @@ async function whatThePagesShow(tx: Tx, ctx: EngineContext) {
       cases: list.filter((r) => r.state !== 'closed').length,
       inwardMail: tray.length,
       rti: live.length,
-      rtiLate: live.filter((r) => r.clock.daysRemaining < 0).length,
+      rtiLate: live.filter((r) => !r.transferred_on && r.clock.daysRemaining < 0).length,
       archive: list.filter((r) => r.state === 'closed').length,
       followUps: q.summary.needsDecision + q.summary.overdue + q.summary.dueToday,
       followUpsOverdue: q.summary.overdue,
@@ -233,10 +234,17 @@ describe('the sidebar’s badges', () => {
       const setAside = await ingestMail(tx, ctx);
       await mail.dismiss(tx, ctx, { mailMessageId: setAside, reason: 'Not a complaint' });
 
-      // RTI: one open and in time, one open and late, one replied and one closed (both of
-      // those past their dates, which no longer matters).
+      // RTI: one open and in time, one open and late, one transferred but not yet closed,
+      // one replied and one closed (the last three past their dates, which no longer
+      // matters).
       await receiveRti(tx, ctx, '2026-11-20'); // due 2026-12-20
       await receiveRti(tx, ctx, '2026-11-02'); // due 2026-12-02, yesterday
+      const transferred = await receiveRti(tx, ctx, '2026-11-01');
+      await rti.transfer(tx, ctx, {
+        rtiRequestId: transferred.rtiRequestId,
+        toAuthority: 'Dental Council of India',
+        transferredOn: '2026-11-04',
+      });
       const replied = await receiveRti(tx, ctx, '2026-11-01');
       await tx.execute(sql`
         UPDATE rti_request SET reply_despatched_on = '2026-11-25', state = 'replied'::rti_state
@@ -270,8 +278,8 @@ describe('the sidebar’s badges', () => {
     expect(counts).toEqual({
       cases: 4, // open, on hold, closed by date only, entered from the book
       inwardMail: 2,
-      rti: 2,
-      rtiLate: 1,
+      rti: 3, // in time, late, and transferred
+      rtiLate: 1, // the transferred one is answered, not late
       archive: 2, // closed, and the closed one from the book
       followUps: 4, // two overdue, one due today, one needing a decision
       followUpsOverdue: 2,
@@ -315,6 +323,42 @@ describe('the sidebar’s badges', () => {
     });
 
     expect(counts).toMatchObject({ rti: 1, rtiLate: 0, followUps: 2, followUpsOverdue: 0 });
+  });
+
+  it('never calls a transferred application late or due soon: the transfer answered it', async () => {
+    const c = await freshCouncil();
+    const { counts, tiles, pages, clocks } = await c.run(async (tx) => {
+      const { ctx } = c;
+      // Transferred under s.6(3) and not yet closed: one whose date has passed, and one
+      // whose date is three days off. The RTI clock counts both as answered.
+      const past = await receiveRti(tx, ctx, '2026-11-01'); // due 2026-12-01
+      await rti.transfer(tx, ctx, { rtiRequestId: past.rtiRequestId, toAuthority: 'Dental Council of India', transferredOn: '2026-11-04' });
+      const near = await receiveRti(tx, ctx, '2026-11-06'); // due 2026-12-06
+      await rti.transfer(tx, ctx, { rtiRequestId: near.rtiRequestId, toAuthority: 'Dental Council of India', transferredOn: '2026-11-09' });
+      // Beside them, one late in earnest: due 2 December, nothing sent.
+      await receiveRti(tx, ctx, '2026-11-02');
+      const pages = await whatThePagesShow(tx, ctx);
+      // One after the other: both run on the one connection inside this transaction.
+      const clocks = [];
+      for (const r of [past, near]) clocks.push((await rti.get(tx, ctx, r.rtiRequestId, NOW))!.clock);
+      return {
+        counts: await navCounts(tx, ctx, TODAY, pages.queue),
+        tiles: (await dashboard(tx, ctx, TODAY, pages.queue)).tiles,
+        pages: pages.counts,
+        clocks,
+      };
+    });
+
+    // What the application's own page says: neither is a deemed refusal, nor warned about.
+    for (const clock of clocks) {
+      expect(clock.deemedRefusal).toBe(false);
+      expect(clock.warnings.join(' ')).not.toMatch(/deemed refusal|days? left/);
+    }
+    // Still open on the RTI page until the letter goes or the file closes, but not late.
+    expect(counts).toEqual(pages);
+    expect(counts).toMatchObject({ rti: 3, rtiLate: 1 });
+    // The Dashboard's tiles agree: the late one is the only one past due, none is due soon.
+    expect(tiles).toMatchObject({ rtiPending: 3, rtiPastDue: 1, rtiDueWithin7: 0 });
   });
 
   it('counts only its own council', async () => {

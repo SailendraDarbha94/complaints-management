@@ -4,6 +4,7 @@ import {
   NavCountsTracker,
   REGAINED_GAP_MS,
   badgeText,
+  countsForProps,
   isNavCounts,
   loadNavCounts,
   navBadge,
@@ -14,7 +15,7 @@ import {
  * The sidebar's counts without a browser: what each badge shows and says, and when the page
  * asks for new numbers - on a change of address and on coming back to the window, never
  * letting an old answer overwrite a newer one, keeping the last numbers when a request
- * fails, and taking the layout's after router.refresh().
+ * fails, taking the layout's after router.refresh(), and forgetting them on logging out.
  */
 
 const COUNTS: NavCounts = {
@@ -307,6 +308,52 @@ describe('NavCountsTracker: what it shows', () => {
     await h.requests[0]!.answer({ ...COUNTS });
     h.tracker.fromServer({ ...COUNTS });
     expect(h.shown).toEqual([]);
+  });
+
+  it('forgets the counts on logging out, and shows no answer asked for before it', async () => {
+    const h = harness();
+    void h.tracker.atAddress('/');
+    void h.tracker.regained(); // asked just before Log out was pressed
+    h.tracker.signedOut();
+    void h.tracker.atAddress('/signin', false);
+    await h.requests[0]!.answer(more(1)); // the old session's answer arrives after
+    expect(h.tracker.counts).toBeNull();
+    expect(h.shown).toEqual([]);
+  });
+
+  it('starts the next session from its own numbers, even when the layout could not read them', async () => {
+    const h = harness();
+    void h.tracker.atAddress('/cases');
+    h.tracker.signedOut();
+    void h.tracker.atAddress('/signin', false);
+    h.tracker.fromServer(null); // signed in again; the layout's read failed
+    expect(h.tracker.counts).toBeNull();
+    void h.tracker.atAddress('/');
+    expect(h.load).toHaveBeenCalledTimes(1);
+    await h.requests[0]!.answer(more(7));
+    expect(h.tracker.counts).toEqual(more(7));
+    expect(h.shown).toEqual([more(7)]);
+  });
+});
+
+describe('countsForProps (what the render that brings new layout props draws)', () => {
+  it('takes the layout’s counts at once, not a frame later', () => {
+    expect(countsForProps(COUNTS, more(5), true)).toEqual(more(5));
+    expect(countsForProps(null, COUNTS, true)).toEqual(COUNTS); // the first sign-in of the tab
+  });
+
+  it('keeps what is shown when the layout could not read them, or read the same numbers', () => {
+    expect(countsForProps(COUNTS, null, true)).toBe(COUNTS);
+    expect(countsForProps(COUNTS, { ...COUNTS }, true)).toBe(COUNTS);
+  });
+
+  it('shows none once signed out, so another session never starts from these numbers', () => {
+    const out = countsForProps(COUNTS, null, false);
+    expect(out).toBeNull();
+    // Signed in again - perhaps by another officer - and the layout's read failed: still none,
+    // until the page's own request answers, rather than the last session's.
+    expect(countsForProps(out, null, true)).toBeNull();
+    expect(countsForProps(out, more(2), true)).toEqual(more(2));
   });
 });
 

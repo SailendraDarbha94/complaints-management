@@ -10,9 +10,9 @@ import type { NavCounts } from './nav-counts';
 /**
  * The counts beside the sidebar's links, as drawn: the digits in a capsule a screen reader
  * does not hear, the same number in words that it does, as part of the link's name -
- * "Cases, 4 open" - and red only for lateness. The Dashboard and the Register have none,
- * and with no counts there are no badges at all. Also the layout's read of them, which
- * must never throw or redirect.
+ * "Cases 4 open" - and red only for lateness, never without the alert icon. The Dashboard
+ * and the Register have none, and with no counts there are no badges at all. Also the
+ * layout's read of them, which must never throw or redirect.
  */
 
 const pathname = vi.hoisted(() => ({ current: '/' }));
@@ -61,13 +61,15 @@ interface Link {
   current: boolean;
   /** The capsule: its digits and its classes, or null. */
   badge: { text: string; className: string } | null;
+  /** Whether the capsule leads with the alert icon: lateness told by more than colour. */
+  alert: boolean;
 }
 
 function links(html: string): Link[] {
   const nav = html.match(/<nav class="app-nav" aria-label="Main">([\s\S]*?)<\/nav>/)?.[1] ?? '';
   return [...nav.matchAll(/<a href="([^"]*)"([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => {
     const inner = m[3]!;
-    const badge = inner.match(/<span class="(app-nav-badge[^"]*)" aria-hidden="true">([^<]*)<\/span>/);
+    const badge = inner.match(/<span class="(app-nav-badge[^"]*)" aria-hidden="true">([\s\S]*?)<\/span>/);
     const name = inner
       .replace(/<svg[\s\S]*?<\/svg>/g, '')
       .replace(/<span[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/span>/g, '')
@@ -76,7 +78,8 @@ function links(html: string): Link[] {
       href: m[1]!,
       name,
       current: /aria-current="page"/.test(m[2]!),
-      badge: badge ? { text: badge[2]!, className: badge[1]! } : null,
+      badge: badge ? { text: badge[2]!.replace(/<svg[\s\S]*?<\/svg>/g, ''), className: badge[1]! } : null,
+      alert: /<svg class="icon"/.test(badge?.[2] ?? ''),
     };
   });
 }
@@ -99,17 +102,19 @@ describe('the sidebar’s badges', () => {
   it('names each link with its number in words, and hides the digits from screen readers', () => {
     expect(links(sidebar({ ...COUNTS, rti: 3, rtiLate: 1 })).map((l) => l.name)).toEqual([
       'Dashboard',
-      'Cases, 4 open',
-      'Inward mail, 2 waiting',
-      'RTI, 3 open, 1 past its due date',
+      'Cases 4 open',
+      'Inward mail 2 waiting',
+      'RTI 3 open, 1 past its due date',
       'Register',
-      'Archive, 31 closed',
-      'Follow-ups, 13 need you, 9 overdue',
+      'Archive 31 closed',
+      'Follow-ups 13 need you, 9 overdue',
     ]);
     const html = sidebar(COUNTS);
-    // The words are in the link, visually hidden; the capsule is aria-hidden.
+    // The words are in the link, visually hidden; the capsule is aria-hidden. They start
+    // with a space, not a comma: the label and the words are separate boxes in the link's
+    // flex row, and Chrome puts a space between them in the name ("Cases , 4 open").
     expect(html).toContain(
-      '<span class="app-nav-label">Cases</span><span class="app-nav-words">, 4 open</span>' +
+      '<span class="app-nav-label">Cases</span><span class="app-nav-words"> 4 open</span>' +
         '<span class="app-nav-badge" aria-hidden="true">4</span>',
     );
   });
@@ -117,13 +122,13 @@ describe('the sidebar’s badges', () => {
   it('shows zero as "0", in the same capsule, marked quieter, and says so', () => {
     const rti = byLabel(sidebar(COUNTS))['/rti']!;
     expect(rti.badge).toEqual({ text: '0', className: 'app-nav-badge app-nav-badge-zero' });
-    expect(rti.name).toBe('RTI, 0 open');
+    expect(rti.name).toBe('RTI 0 open');
   });
 
   it('shows more than 999 as "999+", and says the real number', () => {
     const archive = byLabel(sidebar({ ...COUNTS, archive: 1204 }))['/archive']!;
     expect(archive.badge?.text).toBe('999+');
-    expect(archive.name).toBe('Archive, 1204 closed');
+    expect(archive.name).toBe('Archive 1204 closed');
   });
 
   it('is red only on Follow-ups with a reminder overdue and on RTI with an application past its date', () => {
@@ -137,6 +142,23 @@ describe('the sidebar’s badges', () => {
     expect(red({ ...COUNTS, followUpsOverdue: 0 })).toEqual([]);
     // Lots of everything else is still not late.
     expect(red({ ...COUNTS, cases: 900, inwardMail: 150, archive: 4000, followUpsOverdue: 0 })).toEqual([]);
+  });
+
+  it('never tells lateness by colour alone: a late capsule leads with the alert icon, and only a late one', () => {
+    for (const path of ['/', '/rti', '/today']) {
+      const all = links(sidebar({ ...COUNTS, rti: 3, rtiLate: 1, archive: 1204 }, path));
+      expect(all.filter((l) => l.alert).map((l) => l.href)).toEqual(['/rti', '/today']);
+      // The digits are still the count, and the icon is hidden with them.
+      expect(all.filter((l) => l.alert).map((l) => l.badge?.text)).toEqual(['3', '13']);
+      expect(all.find((l) => l.href === '/today')?.name).toBe('Follow-ups 13 need you, 9 overdue');
+    }
+    const html = sidebar(COUNTS);
+    expect(html).toMatch(
+      /<span class="app-nav-badge app-nav-badge-late" aria-hidden="true"><svg class="icon"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>13<\/span>/,
+    );
+    // Calm counts carry no icon, however large.
+    const calm = links(sidebar({ ...COUNTS, followUpsOverdue: 0, cases: 900, archive: 4000 }));
+    expect(calm.some((l) => l.alert)).toBe(false);
   });
 
   it('keeps the current page marked as it was, its badge with it', () => {
@@ -180,7 +202,7 @@ describe('AppFrame, with the layout’s counts', () => {
 
   it('draws them in the sidebar on the first render, before anything is fetched', () => {
     const html = frame('/today', COUNTS);
-    expect(links(html).find((l) => l.href === '/today')?.name).toBe('Follow-ups, 13 need you, 9 overdue');
+    expect(links(html).find((l) => l.href === '/today')?.name).toBe('Follow-ups 13 need you, 9 overdue');
   });
 
   it('gives the narrow top bar’s menu button no badge', () => {

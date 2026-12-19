@@ -18,7 +18,7 @@ export interface NavCounts {
   inwardMail: number;
   /** RTI: its "N open". */
   rti: number;
-  /** Of those, past the statutory date. */
+  /** Of those, past the statutory date and not transferred: the RTI page's late list. */
   rtiLate: number;
   /** Archive: the closed cases. */
   archive: number;
@@ -45,6 +45,11 @@ export function isNavCounts(value: unknown): value is NavCounts {
   return KEYS.every((k) => Number.isInteger(v[k]) && (v[k] as number) >= 0);
 }
 
+/** The same numbers, whichever request or render they came from. */
+function sameCounts(a: NavCounts, b: NavCounts): boolean {
+  return KEYS.every((k) => a[k] === b[k]);
+}
+
 // ─── What a badge shows, and what a screen reader hears ──────────────────────
 
 /** The largest number a capsule spells out; anything above it is "999+". */
@@ -57,7 +62,7 @@ export function badgeText(n: number): string {
 export interface NavBadge {
   /** The capsule's digits: "0" to "999", then "999+". Hidden from screen readers. */
   text: string;
-  /** The same in words, read after the link's name: "4 open" makes "Cases, 4 open". */
+  /** The same in words, read after the link's name: "4 open" makes "Cases 4 open". */
   words: string;
   /** Red, which on this site means lateness and nothing else. */
   late: boolean;
@@ -119,7 +124,7 @@ export const REGAINED_GAP_MS = 1000;
  * Answers can arrive out of order. Each request is numbered, and an answer is shown only if
  * nothing newer is on screen: neither a later request's answer nor the layout's counts
  * taken after it was sent. A failed or refused request changes nothing - the last counts
- * stay, rather than the badges vanishing.
+ * stay, rather than the badges vanishing. Logging out forgets them.
  *
  * Framework-free, so it is tested without a browser (nav-counts.test.ts); the hook that
  * wires it to React and the window is app/components/use-nav-counts.ts.
@@ -188,12 +193,38 @@ export class NavCountsTracker {
     this.put(answer);
   }
 
+  /**
+   * Logged out: forget the counts, and ignore any answer still on its way, so the next
+   * session - perhaps another officer's - never starts from this one's numbers. The frame
+   * stays mounted across logging out and back in, so nothing else would clear them.
+   */
+  signedOut(): void {
+    this.shownSince = this.sent;
+    this.counts = null;
+  }
+
   private put(counts: NavCounts): void {
     // The same numbers again redraw nothing.
-    if (this.counts && KEYS.every((k) => this.counts![k] === counts[k])) return;
+    if (this.counts && sameCounts(this.counts, counts)) return;
     this.counts = counts;
     this.show(counts);
   }
+}
+
+/**
+ * What the sidebar holds once the layout's props change - signing in, logging out, or
+ * router.refresh() - decided in the render that brings them, not in an effect after it, so
+ * no frame draws older numbers: none once signed out; the layout's counts when it read
+ * them; and what is already shown when it could not (or read the same numbers again).
+ */
+export function countsForProps(
+  shown: NavCounts | null,
+  server: NavCounts | null,
+  signedIn: boolean,
+): NavCounts | null {
+  if (!signedIn) return null;
+  if (!server || (shown && sameCounts(shown, server))) return shown;
+  return server;
 }
 
 /** The browser asking the route, with the session cookie. Never throws. */
