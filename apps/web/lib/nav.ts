@@ -4,8 +4,9 @@ import type { Route } from 'next';
  * The sidebar's items, and which one an address belongs to.
  *
  * Pure, so it is tested without a browser (nav.test.ts). The sidebar draws NAV_ITEMS in
- * this order; the narrow top bar shows sectionTitle(); the frame is left off wherever
- * isBarePath() says, which is sign-in and the two printed pages.
+ * this order, five of them with a count (nav-counts.ts); the narrow top bar shows
+ * sectionTitle(); the frame is left off wherever isBarePath() says, which is sign-in and
+ * the two printed pages.
  */
 
 export type NavIcon =
@@ -17,20 +18,28 @@ export type NavIcon =
   | 'archive'
   | 'followups';
 
+/**
+ * Which number a link's badge shows (nav-counts.ts): always exactly what that page lists.
+ * The Dashboard has none, being the summary of the others, and nor has the Register, the
+ * whole book, whose size is nothing to act on.
+ */
+export type NavCountKind = 'cases' | 'inwardMail' | 'rti' | 'archive' | 'followUps';
+
 export interface NavItem {
   label: string;
   href: Route;
   icon: NavIcon;
+  count?: NavCountKind;
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Dashboard', href: '/', icon: 'dashboard' },
-  { label: 'Cases', href: '/cases', icon: 'cases' },
-  { label: 'Inward mail', href: '/intake', icon: 'inward' },
-  { label: 'RTI', href: '/rti', icon: 'rti' },
+  { label: 'Cases', href: '/cases', icon: 'cases', count: 'cases' },
+  { label: 'Inward mail', href: '/intake', icon: 'inward', count: 'inwardMail' },
+  { label: 'RTI', href: '/rti', icon: 'rti', count: 'rti' },
   { label: 'Register', href: '/register', icon: 'register' },
-  { label: 'Archive', href: '/archive', icon: 'archive' },
-  { label: 'Follow-ups', href: '/today', icon: 'followups' },
+  { label: 'Archive', href: '/archive', icon: 'archive', count: 'archive' },
+  { label: 'Follow-ups', href: '/today', icon: 'followups', count: 'followUps' },
 ];
 
 /** The address without its query or fragment, and without a trailing slash. */

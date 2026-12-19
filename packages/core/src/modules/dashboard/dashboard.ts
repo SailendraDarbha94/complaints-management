@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
 import { OPEN_STATES, STATE_WORDS, type CaseState } from '@ksdc/contracts';
 import type { IsoDate } from '../../common/working-days.js';
@@ -78,6 +78,30 @@ export interface Dashboard {
 /** The groups the dashboard's short list is drawn from, in the Follow-ups page's order. */
 const ATTENTION_GROUPS = new Set<string>(['needs_decision', 'overdue', 'due_today']);
 
+// ── What each list counts, said once ─────────────────────────────────────────
+//
+// The Dashboard's tiles and the sidebar's badges (navCounts, below) both count with these,
+// so the two cannot come to mean different things. Each is the WHERE of the page it counts
+// for, over the alias written beside it, with its council named explicitly.
+
+/** A case on the Cases page (`c`): not cancelled, not closed. On hold is still open. */
+const openCase = (cid: string): SQL =>
+  sql`c.council_id = ${cid}::uuid AND c.deleted_at IS NULL AND c.state <> 'closed'`;
+
+/** A case in the Archive (`c`): not cancelled, closed. */
+const closedCase = (cid: string): SQL =>
+  sql`c.council_id = ${cid}::uuid AND c.deleted_at IS NULL AND c.state = 'closed'`;
+
+/** An RTI application the RTI page lists as open (`r`): neither replied to nor closed. */
+const openRti = (cid: string): SQL =>
+  sql`r.council_id = ${cid}::uuid AND r.closed_at IS NULL AND r.reply_despatched_on IS NULL`;
+
+/** Of those, past its statutory date: the RTI page's daysRemaining < 0. */
+const rtiPastDue = (today: IsoDate): SQL => sql`r.due_on < ${today}::date`;
+
+/** Inward mail on the Waiting tray (`m`). */
+const waitingMail = (cid: string): SQL => sql`m.council_id = ${cid}::uuid AND m.status = 'unfiled'`;
+
 export async function dashboard(
   tx: Tx,
   ctx: EngineContext,
@@ -106,11 +130,8 @@ export async function dashboard(
     mail_unconfirmed: number;
   }>(sql`
     SELECT
-      (SELECT count(*)::int FROM case_file c
-        WHERE c.council_id = ${cid}::uuid AND c.deleted_at IS NULL AND c.state <> 'closed') AS open_cases,
-      (SELECT count(*)::int FROM case_file c
-        WHERE c.council_id = ${cid}::uuid AND c.deleted_at IS NULL AND c.state <> 'closed'
-          AND c.on_hold) AS on_hold,
+      (SELECT count(*)::int FROM case_file c WHERE ${openCase(cid)}) AS open_cases,
+      (SELECT count(*)::int FROM case_file c WHERE ${openCase(cid)} AND c.on_hold) AS on_hold,
       (SELECT count(*)::int FROM case_respondent cr
          JOIN case_file c ON c.id = cr.case_file_id AND c.council_id = ${cid}::uuid
         WHERE cr.council_id = ${cid}::uuid AND cr.notice_state = 'awaiting_reply'
@@ -119,24 +140,18 @@ export async function dashboard(
          JOIN case_file c ON c.id = cr.case_file_id AND c.council_id = ${cid}::uuid
         WHERE cr.council_id = ${cid}::uuid AND cr.notice_state = 'awaiting_reply'
           AND c.deleted_at IS NULL AND c.state <> 'closed') AS cases_awaiting_reply,
+      (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)}) AS rti_pending,
       (SELECT count(*)::int FROM rti_request r
-        WHERE r.council_id = ${cid}::uuid AND r.closed_at IS NULL
-          AND r.reply_despatched_on IS NULL) AS rti_pending,
-      (SELECT count(*)::int FROM rti_request r
-        WHERE r.council_id = ${cid}::uuid AND r.closed_at IS NULL AND r.reply_despatched_on IS NULL
+        WHERE ${openRti(cid)}
           AND r.due_on BETWEEN ${today}::date AND ${today}::date + 7) AS rti_due_within_7,
-      (SELECT count(*)::int FROM rti_request r
-        WHERE r.council_id = ${cid}::uuid AND r.closed_at IS NULL AND r.reply_despatched_on IS NULL
-          AND r.due_on < ${today}::date) AS rti_past_due,
+      (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)} AND ${rtiPastDue(today)}) AS rti_past_due,
       (SELECT count(*)::int FROM case_file c
-        WHERE c.council_id = ${cid}::uuid AND c.deleted_at IS NULL AND c.state = 'closed'
+        WHERE ${closedCase(cid)}
           AND (c.closed_at AT TIME ZONE ${tz})::date
               BETWEEN ${yearStart}::date AND ${today}::date) AS closed_this_year,
+      (SELECT count(*)::int FROM mail_message m WHERE ${waitingMail(cid)}) AS mail_waiting,
       (SELECT count(*)::int FROM mail_message m
-        WHERE m.council_id = ${cid}::uuid AND m.status = 'unfiled') AS mail_waiting,
-      (SELECT count(*)::int FROM mail_message m
-        WHERE m.council_id = ${cid}::uuid AND m.status = 'unfiled'
-          AND m.sender_check = 'unverified') AS mail_unconfirmed
+        WHERE ${waitingMail(cid)} AND m.sender_check = 'unverified') AS mail_unconfirmed
   `);
   const t = tileRows.rows[0]!;
 
@@ -146,7 +161,7 @@ export async function dashboard(
   const stageRows = await tx.execute<{ state: string; n: number }>(sql`
     SELECT c.state::text AS state, count(*)::int AS n
     FROM case_file c
-    WHERE c.council_id = ${cid}::uuid AND c.deleted_at IS NULL AND c.state <> 'closed'
+    WHERE ${openCase(cid)}
     GROUP BY c.state
   `);
   const byState = new Map(stageRows.rows.map((r) => [r.state, Number(r.n)]));
@@ -218,5 +233,72 @@ export async function dashboard(
       total: attention.length,
       items: attention.slice(0, opts.attentionLimit ?? 8),
     },
+  };
+}
+
+// ── The sidebar's badges ─────────────────────────────────────────────────────
+
+/**
+ * The numbers beside the sidebar's links: each is exactly what that page lists.
+ *
+ * The Dashboard and the Register carry none: the one is the summary of the others, and the
+ * other is the whole book, whose size is nothing to act on.
+ */
+export interface NavCounts {
+  /** Cases: its "N open" - not cancelled, not closed. */
+  cases: number;
+  /** Inward mail: the Waiting tray, counted in full (the tray itself stops at 200). */
+  inwardMail: number;
+  /** RTI: its "N open" - neither replied to nor closed. */
+  rti: number;
+  /** Of those, past the statutory date. The only thing that turns the RTI badge red. */
+  rtiLate: number;
+  /** Archive: the closed cases, cancelled ones left out. */
+  archive: number;
+  /** Follow-ups: what needs the officer now - needs a decision, overdue and due today. */
+  followUps: number;
+  /** Of those, overdue. The only thing that turns the Follow-ups badge red. */
+  followUpsOverdue: number;
+}
+
+/**
+ * The sidebar's badges, for one council on one council day.
+ *
+ * The case, mail and RTI numbers use the same definitions as the Dashboard's tiles above,
+ * which are the pages' own; the follow-up numbers are taken from the queue Follow-ups shows,
+ * passed in exactly as dashboard() takes it, and add up to the Dashboard's "needs attention".
+ * Kept to one small query beside the queue's, because it runs on every page the officer opens.
+ */
+export async function navCounts(
+  tx: Tx,
+  ctx: EngineContext,
+  today: IsoDate,
+  queue: TodayQueue,
+): Promise<NavCounts> {
+  const cid = ctx.councilId;
+  const rows = await tx.execute<{
+    cases: number;
+    archive: number;
+    inward_mail: number;
+    rti: number;
+    rti_late: number;
+  }>(sql`
+    SELECT
+      (SELECT count(*)::int FROM case_file c WHERE ${openCase(cid)}) AS cases,
+      (SELECT count(*)::int FROM case_file c WHERE ${closedCase(cid)}) AS archive,
+      (SELECT count(*)::int FROM mail_message m WHERE ${waitingMail(cid)}) AS inward_mail,
+      (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)}) AS rti,
+      (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)} AND ${rtiPastDue(today)}) AS rti_late
+  `);
+  const n = rows.rows[0]!;
+  const s = queue.summary;
+  return {
+    cases: Number(n.cases),
+    inwardMail: Number(n.inward_mail),
+    rti: Number(n.rti),
+    rtiLate: Number(n.rti_late),
+    archive: Number(n.archive),
+    followUps: s.needsDecision + s.overdue + s.dueToday,
+    followUpsOverdue: s.overdue,
   };
 }

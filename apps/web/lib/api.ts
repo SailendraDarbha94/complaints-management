@@ -492,6 +492,11 @@ export function fetchSession(): Promise<Session> {
   return get<Session>('/auth/me');
 }
 
+/** GET /v1/nav-counts: the sidebar's counts. Unchecked here; frameNavCounts() checks it. */
+export function fetchNavCounts(): Promise<unknown> {
+  return get<unknown>('/nav-counts');
+}
+
 export function fetchCases(): Promise<{ cases: CaseListRow[] }> {
   return get<{ cases: CaseListRow[] }>('/cases');
 }

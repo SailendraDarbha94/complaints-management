@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { NAV_ITEMS, activeHref, initials, isBarePath, sectionTitle } from './nav';
 
 /**
- * The sidebar: its seven items in the officer's order, which one is lit for an address, and
- * where no sidebar is drawn at all.
+ * The sidebar: its seven items in the officer's order, which of them carry a count, which
+ * one is lit for an address, and where no sidebar is drawn at all.
  */
 
 describe('NAV_ITEMS', () => {
@@ -22,6 +22,18 @@ describe('NAV_ITEMS', () => {
   it('gives every item its own icon', () => {
     const icons = NAV_ITEMS.map((i) => i.icon);
     expect(new Set(icons).size).toBe(icons.length);
+  });
+
+  it('puts a count on five of them, and none on the Dashboard or the Register', () => {
+    expect(NAV_ITEMS.map((i) => [i.label, i.count ?? null])).toEqual([
+      ['Dashboard', null],
+      ['Cases', 'cases'],
+      ['Inward mail', 'inwardMail'],
+      ['RTI', 'rti'],
+      ['Register', null],
+      ['Archive', 'archive'],
+      ['Follow-ups', 'followUps'],
+    ]);
   });
 });
 

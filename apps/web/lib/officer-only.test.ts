@@ -131,6 +131,7 @@ const MUST_BE_OFFICER_ONLY = [
   'intake/[id]:GET',
   'queue:GET',
   'dashboard:GET', // the landing page: the officer's working state, and the queue's own rows
+  'nav-counts:GET', // the sidebar's counts: the officer's working state, on every page
   'register:GET',
   'register/export.csv:GET',
   'rti:GET',

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { NAV_ITEMS, activeHref, initials, sectionTitle } from '@/lib/nav';
+import { navBadge, type NavBadge, type NavCounts } from '@/lib/nav-counts';
 import type { FrameIdentity } from '@/lib/frame-identity';
 import { CloseIcon, MenuIcon, NAV_ICONS } from './icons';
 import { PendingLink } from './pending-link';
@@ -16,19 +17,39 @@ function samePage(href: string, pathname: string): boolean {
 }
 
 /**
+ * A link's count: the digits in a capsule at the row's right end, hidden from screen
+ * readers, and the same number in words, visually hidden, read as part of the link's name -
+ * "Cases, 4 open". Red only for lateness (globals.css, "App frame").
+ */
+function CountBadge({ badge }: { badge: NavBadge }) {
+  const tone = badge.late ? ' app-nav-badge-late' : badge.zero ? ' app-nav-badge-zero' : '';
+  return (
+    <>
+      <span className="app-nav-words">{`, ${badge.words}`}</span>
+      <span className={`app-nav-badge${tone}`} aria-hidden="true">
+        {badge.text}
+      </span>
+    </>
+  );
+}
+
+/**
  * What the wide column and the narrow menu sheet both hold: the register's name, the seven
- * pages, and who is signed in with Log out under them.
+ * pages - five with a count beside them - and who is signed in with Log out under them.
  *
  * The two lines at the top are plain text, not a heading: each page's own large title stays
  * its only h1.
  */
 export function SidebarContent({
   identity,
+  counts = null,
   apiUrl,
   pathname,
   onSamePage,
 }: {
   identity: FrameIdentity;
+  /** The badges' numbers; none (not yet read, or unreadable) draws no badges. */
+  counts?: NavCounts | null;
   apiUrl: string;
   pathname: string;
   /** Called when a link to the page already on screen is followed: nothing will navigate. */
@@ -46,6 +67,7 @@ export function SidebarContent({
           {NAV_ITEMS.map((item) => {
             const Icon = NAV_ICONS[item.icon];
             const isCurrent = item.href === current;
+            const badge = navBadge(item, counts);
             return (
               <li key={item.href}>
                 <PendingLink
@@ -55,6 +77,7 @@ export function SidebarContent({
                 >
                   <Icon />
                   <span className="app-nav-label">{item.label}</span>
+                  {badge && <CountBadge badge={badge} />}
                 </PendingLink>
               </li>
             );
@@ -95,10 +118,12 @@ export function SidebarContent({
  */
 export function Sidebar({
   identity,
+  counts = null,
   apiUrl,
   pathname,
 }: {
   identity: FrameIdentity;
+  counts?: NavCounts | null;
   apiUrl: string;
   pathname: string;
 }) {
@@ -137,7 +162,7 @@ export function Sidebar({
         Skip to content
       </a>
       <aside className="app-sidebar">
-        <SidebarContent identity={identity} apiUrl={apiUrl} pathname={pathname} />
+        <SidebarContent identity={identity} counts={counts} apiUrl={apiUrl} pathname={pathname} />
       </aside>
       <header className="app-topbar">
         <button
@@ -171,7 +196,13 @@ export function Sidebar({
             <button type="button" className="app-drawer-close" aria-label="Close menu" onClick={close}>
               <CloseIcon />
             </button>
-            <SidebarContent identity={identity} apiUrl={apiUrl} pathname={pathname} onSamePage={close} />
+            <SidebarContent
+              identity={identity}
+              counts={counts}
+              apiUrl={apiUrl}
+              pathname={pathname}
+              onSamePage={close}
+            />
           </div>
         )}
       </dialog>

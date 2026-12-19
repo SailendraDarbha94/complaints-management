@@ -135,9 +135,12 @@ export {
 } from './modules/cases/respondent.service.js';
 export { FollowupService, type EngineContext } from './modules/followups/followup.service.js';
 export { QueueService, type TodayQueue } from './modules/followups/queue.service.js';
-// The Dashboard: the landing page's counts, beside the queue they share their numbers with.
+// The Dashboard: the landing page's counts, beside the queue they share their numbers with;
+// and the sidebar's badges, counted by the same definitions.
 export {
   dashboard,
+  navCounts,
+  type NavCounts,
   type Dashboard,
   type DashboardTiles,
   type DashboardStage,
