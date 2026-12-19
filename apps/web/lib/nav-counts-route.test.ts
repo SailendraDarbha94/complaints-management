@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isNavCounts } from './nav-counts';
 import { OFFICER_ONLY_MESSAGE } from './route';
 
@@ -72,8 +72,15 @@ vi.mock('@ksdc/core', async (importOriginal) => ({
   },
 }));
 
+let GET: (typeof import('../app/v1/nav-counts/route'))['GET'];
+
+// Loaded once, before the tests and on its own clock: the first import pulls in the route
+// and all of @ksdc/core, which on a busy machine can take longer than a test's 5 seconds.
+beforeAll(async () => {
+  ({ GET } = await import('../app/v1/nav-counts/route'));
+}, 60_000);
+
 async function call(): Promise<{ status: number; body: unknown }> {
-  const { GET } = await import('../app/v1/nav-counts/route');
   const res = await GET(new NextRequest('http://localhost/v1/nav-counts'), { params: Promise.resolve({}) });
   return { status: res.status, body: await res.json() };
 }

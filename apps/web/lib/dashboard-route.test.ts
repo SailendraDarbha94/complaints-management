@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The Dashboard route (GET /v1/dashboard): what it hands to @ksdc/core's dashboard(). The
@@ -48,8 +48,16 @@ const services = {
   },
 };
 
+let GET: Handler;
+
+// Loaded once, before the tests and on its own clock: the first import pulls in the route
+// and all of @ksdc/core, which on a busy machine took longer than a test's 5 seconds and
+// failed the first test for its time, not for anything it checks.
+beforeAll(async () => {
+  ({ GET } = (await import('../app/v1/dashboard/route')) as unknown as { GET: Handler });
+}, 60_000);
+
 async function call(): Promise<unknown> {
-  const { GET } = (await import('../app/v1/dashboard/route')) as unknown as { GET: Handler };
   return GET({ tx, ctx, services });
 }
 
