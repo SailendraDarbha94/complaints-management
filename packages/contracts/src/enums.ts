@@ -269,6 +269,14 @@ export const FOLLOWUP_STAGES = tuple([
 export const followupStageSchema = z.enum(FOLLOWUP_STAGES);
 export type FollowupStage = z.infer<typeof followupStageSchema>;
 
+/**
+ * Follow-ups that are a decision for the officer rather than something to chase: the engine
+ * opened them because it stopped and is waiting for a person. Follow-ups lists them first,
+ * as "Needs a decision", and neither it nor the case page offers Done or Snooze on one -
+ * only the decision itself, or Drop with a reason.
+ */
+export const DECISION_STAGES: readonly FollowupStage[] = ['propose_ex_parte', 'propose_closure', 'no_next_step'];
+
 export const FOLLOWUP_STATUSES = tuple([
   'open',
   'snoozed',

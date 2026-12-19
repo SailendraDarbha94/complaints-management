@@ -190,7 +190,9 @@ export default async function MessagePage({
       )}
       {m.status === 'filed' && m.case_file_id && !voided && (
         <div className="banner banner-ok">
-          <span className="tag">Filed</span>
+          {/* "Already": a green "Filed" alone read like the result of the click that opened
+              this page (from the case's "Open the original email"), not a fact about it. */}
+          <span className="tag">Already filed</span>
           <span>
             On <PendingLink href={`/cases/${m.case_file_id}` as Route}>{m.case_number}</PendingLink>
             {m.matched_rung && ` — ${label(MATCH_RUNG_LABEL, m.matched_rung)}`}.

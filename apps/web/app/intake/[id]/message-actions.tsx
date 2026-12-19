@@ -154,7 +154,7 @@ export function MessageActions({
         {assistantPanel}
         <section className="panel">
           <div className="panel-head">
-            <h2>{status === 'filed' ? 'Filed' : 'Set aside'}</h2>
+            <h2>{status === 'filed' ? 'Already on a case' : 'Set aside'}</h2>
           </div>
           <div className="panel-body">
             {status === 'dismissed' ? (
@@ -170,7 +170,9 @@ export function MessageActions({
               </>
             ) : (
               <p className="rti-hint">
-                This message is on a case. Its attachments went on with it.
+                This email is on the case named at the top, with its attachments. There is
+                nothing more to do with it here &mdash; reminders on the case are dealt with on
+                the case page.
               </p>
             )}
             {failed('/restore')}

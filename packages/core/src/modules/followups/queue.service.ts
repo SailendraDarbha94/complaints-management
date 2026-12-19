@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
 import type { FollowupStage, WaitingOn } from '@ksdc/contracts';
-import { WAITING_ON_LABEL } from '@ksdc/contracts';
+// Proposals are decisions the engine refused to make; they head the list.
+import { DECISION_STAGES, WAITING_ON_LABEL } from '@ksdc/contracts';
 import { daysOverdue, type IsoDate } from '../../common/working-days.js';
 import type { EngineContext } from './followup.service.js';
 
@@ -77,8 +78,6 @@ export interface TodayQueue {
   byWaitingOn: QueueGroup[];
 }
 
-/** Proposals are decisions the engine refused to make; they head the list. */
-const DECISION_STAGES: readonly FollowupStage[] = ['propose_ex_parte', 'propose_closure', 'no_next_step'];
 
 const URGENCY_LABEL: Record<Urgency, string> = {
   needs_decision: 'Needs a decision',

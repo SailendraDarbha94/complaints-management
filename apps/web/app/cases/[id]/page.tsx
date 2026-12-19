@@ -34,6 +34,8 @@ import {
 } from '@/lib/labels';
 import { RespondentsPanel } from './add-respondent';
 import { CancelCasePanel, RestoreCase } from './cancel-case';
+import { RowActions, RowActionsScope } from '@/app/today/row-actions';
+import { isDecisionStage, reminderHint } from '@/lib/reminder-hint';
 import { CaseActions } from './case-actions';
 import { DocumentUpload } from './document-upload';
 import { EditContact } from './edit-contact';
@@ -86,6 +88,8 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   // A respondent's contact details are corrected from an open case only (the officer's
   // decision, 2026-12-03); RespondentService.updateContact refuses the rest.
   const contactEditable = !cancelled && !closed;
+  // The steps "Record what happened" offers: a reminder's hint names only these.
+  const availableEvents: ReadonlySet<string> = new Set(data.availableEvents.map((e) => e.event));
   // The complaint as it was received: the first mail on the case that is not a copy of one
   // of the Council's own letters. A case opened by hand from a paper letter may have a copy
   // of the Council's reply as its only mail, and that is not the complaint.
@@ -220,18 +224,34 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                     : 'Nothing is scheduled against this case. The nightly sweep will flag it.'}
               </p>
             ) : (
-              <ul className="plain">
-                {data.followups.map((f) => (
-                  <li key={f.id} className="followup-row">
-                    <span>{f.title}</span>
-                    <span className="mono muted">
-                      due {formatDate(f.dueOn)}
-                      {f.escalationLevel > 0 && ` · reminder ${f.escalationLevel + 1}`}
-                      {f.snoozedUntil && ` · snoozed to ${formatDate(f.snoozedUntil)}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              // The Dashboard and Follow-ups lead here, so each reminder can be dealt with
+              // here: how it normally ends, in the words of the button that ends it, and the
+              // same Done, Snooze and Drop as on Follow-ups. No "Decide" link on a decision -
+              // it would lead to this very page; the decision is in "Record what happened".
+              <RowActionsScope>
+                <ul className="plain">
+                  {data.followups.map((f) => {
+                    const hint = cancelled ? null : reminderHint(f.stage, c.state, availableEvents, c.case_kind);
+                    return (
+                      <li key={f.id} className="followup-row">
+                        <span>{f.title}</span>
+                        <span className="mono muted">
+                          due {formatDate(f.dueOn)}
+                          {f.escalationLevel > 0 && ` · reminder ${f.escalationLevel + 1}`}
+                          {f.snoozedUntil && ` · snoozed to ${formatDate(f.snoozedUntil)}`}
+                        </span>
+                        {hint && <p className="followup-hint">{hint}</p>}
+                        <RowActions
+                          followUpId={f.id}
+                          title={f.title}
+                          needsDecision={isDecisionStage(f.stage)}
+                          caseFileId={null}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </RowActionsScope>
             )}
           </Section>
 
@@ -578,8 +598,10 @@ function Complaint({ mail }: { mail: CaseMail }) {
     <Section
       title="The complaint"
       action={
+        // "Open", not "The message as received": that read like a button that acknowledges
+        // the email, and an officer pressed it to do so. It only shows the email.
         <PendingLink className="button-link" href={`/intake/${mail.id}`}>
-          The message as received
+          Open the original email
         </PendingLink>
       }
     >

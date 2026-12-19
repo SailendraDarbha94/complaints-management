@@ -367,6 +367,22 @@ ul.plain > li + li {
   font-size: var(--fs-subhead);
   line-height: var(--lh-subhead);
 }
+/* On the case page each reminder carries how it ends and the Follow-ups buttons, each on a
+   line of its own under the title and the date. */
+.followup-row > .followup-hint,
+.followup-row > .row-actions,
+.followup-row > .row-form {
+  flex-basis: 100%;
+}
+.followup-row > .followup-hint {
+  margin: 4px 0 0;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink-2);
+}
+.followup-row > .row-actions {
+  margin-top: 8px;
+}
 
 .respondent {
   font-size: var(--fs-body);

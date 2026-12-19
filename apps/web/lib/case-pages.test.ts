@@ -226,6 +226,71 @@ describe('the case page', () => {
     expect(nextStep(await casePage())).toBe('Nothing is scheduled. A cancelled case is not followed up.');
   });
 
+  it('lets the officer deal with a reminder where the Dashboard sends them: how it ends, and Done, Snooze, Drop', async () => {
+    // The officer's own report (2026-12-19): from the Dashboard's first card they reached this
+    // page, found "Acknowledge and request documents" as bare text, and pressed the link to
+    // the original email to acknowledge it - which only shows the email.
+    const ev = (event: string) => ({ event, to: 'x', scope: 'case' as const, requiresReason: false, description: '' });
+    st.detail = {
+      ...detail({ state: 'intake_received', waiting_on: 'council_officer' }),
+      followups: [
+        {
+          id: 'f1',
+          stage: 'ad_hoc',
+          status: 'open',
+          dueOn: '2026-09-26',
+          escalationLevel: 0,
+          snoozedUntil: null,
+          title: 'Acknowledge and request documents',
+        },
+      ],
+      availableEvents: [ev('REQUEST_DOCUMENTS'), ev('MARK_COMPLETE_ON_ARRIVAL'), ev('CLOSE')],
+    } as CaseDetail;
+    const html = await casePage();
+    const next = html.match(/<h2>What happens next<\/h2>([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+    expect(next).toContain('<p class="followup-hint">Draft a letter below, choose “Request for documents”');
+    expect(next).toContain('press “Mark documents complete” below. Either ends this reminder.');
+    expect(next).toContain('aria-label="Mark done: Acknowledge and request documents"');
+    expect(next).toContain('aria-label="Snooze: Acknowledge and request documents"');
+    expect(next).toContain('aria-label="Drop: Acknowledge and request documents"');
+    // The buttons it names are on the page.
+    expect(html).toContain('>Request documents</button>');
+    expect(html).toContain('>Mark documents complete</button>');
+  });
+
+  it('offers only Drop on a decision, and no "Decide" link back to the same page', async () => {
+    const ev = (event: string) => ({ event, to: 'x', scope: 'respondent' as const, requiresReason: true, description: '' });
+    st.detail = {
+      ...detail(),
+      followups: [
+        {
+          id: 'f2',
+          stage: 'propose_ex_parte',
+          status: 'open',
+          dueOn: '2026-12-01',
+          escalationLevel: 0,
+          snoozedUntil: null,
+          title: 'Propose ex parte',
+        },
+      ],
+      availableEvents: [ev('DECLARE_RESPONDENT_EX_PARTE')],
+    } as CaseDetail;
+    const next = (await casePage()).match(/<h2>What happens next<\/h2>([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+    expect(next).toContain('Your decision: press “Declare ex parte” below');
+    expect(next).toContain('aria-label="Drop: Propose ex parte"');
+    expect(next).not.toContain('Mark done:');
+    expect(next).not.toContain('Snooze:');
+    expect(next).not.toContain('row-decide');
+  });
+
+  it('calls the link to the email "Open the original email", not a button-like "The message as received"', async () => {
+    const html = await casePage();
+    expect(html).toContain('<a href="/intake/m1" class="button-link">Open the original email</a>');
+    expect(html).not.toContain('The message as received');
+  });
+
   it('sets the complainant address in monospace, as verbatim, and the Sl. No. in the body font', async () => {
     const html = await casePage();
     expect(html).toContain(
