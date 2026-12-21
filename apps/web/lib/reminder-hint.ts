@@ -77,6 +77,50 @@ export function reminderHint(
   }
 }
 
+/**
+ * What a reminder is still waiting for, in one line, for the lists that lead to the case:
+ * the Dashboard's "Needs attention" and Follow-ups. reminderHint() above is the full
+ * instruction, for the case page, where the buttons are.
+ *
+ * It exists because the card showed only the task's title. The officer had filed the email,
+ * saw "Acknowledge and request documents" still there days later, and reasonably took it
+ * that filing had not worked. So on a new case the line first says the email IS filed, and
+ * then says what is not done yet. Null where the title already says everything, as every
+ * RTI title does.
+ */
+export function waitingLine(item: {
+  stage: string;
+  caseState: string | null;
+  caseKind: string | null;
+  caseHasEmail: boolean;
+}): string | null {
+  switch (item.stage) {
+    case 'ad_hoc': {
+      // As in reminderHint: only the task every new case starts with.
+      if (item.caseState !== 'intake_received') return null;
+      const next =
+        item.caseKind === 'ethics_notice'
+          ? 'Next: request the documents, or mark them complete if everything came.'
+          : 'Next: ask the complainant for documents, or mark them complete if everything came.';
+      return item.caseHasEmail ? `Email filed. ${next}` : next;
+    }
+    case 'await_patient_docs':
+      return 'Waiting for the complainant’s documents. Clears when you record that they came.';
+    case 'await_respondent_explanation':
+      return 'Waiting for the dentist’s reply. Clears when you add their reply to the case.';
+    case 'await_order_despatch':
+      return 'Next: send the decision letters, then record that they went.';
+    case 'propose_ex_parte':
+      return 'No reply from the dentist is recorded. Decide: go ahead without it, or keep waiting.';
+    case 'propose_closure':
+      return 'No reply from the complainant is recorded. Decide: close the case, or keep waiting.';
+    case 'no_next_step':
+      return 'Next: open the case and take its next step, or draft a letter.';
+    default:
+      return null;
+  }
+}
+
 /** A reminder that is a decision: no Done or Snooze, as on Follow-ups. */
 export function isDecisionStage(stage: string): boolean {
   return (DECISION_STAGES as readonly string[]).includes(stage as FollowupStage);

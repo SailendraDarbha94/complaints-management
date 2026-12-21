@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DECISION_STAGES } from '@ksdc/contracts';
-import { isDecisionStage, reminderHint } from './reminder-hint';
+import { isDecisionStage, reminderHint, waitingLine } from './reminder-hint';
 
 /**
  * What the case page says beside a reminder about how it ends. The officer pressed the link
@@ -77,6 +77,47 @@ describe('reminderHint', () => {
       'Take the next step below, or draft a letter. This note clears itself once something is scheduled.',
     );
     expect(reminderHint('await_gdc_report', 'awaiting_expert_report', events('RECORD_EXPERT_REPORT'))).toBeNull();
+  });
+});
+
+describe('waitingLine', () => {
+  const line = (over: Partial<Parameters<typeof waitingLine>[0]>) =>
+    waitingLine({ stage: 'ad_hoc', caseState: 'intake_received', caseKind: 'patient_complaint', caseHasEmail: true, ...over });
+
+  it('says the email is filed and what is still to do, so filing is not taken for the task', () => {
+    expect(line({})).toBe(
+      'Email filed. Next: ask the complainant for documents, or mark them complete if everything came.',
+    );
+  });
+
+  it('does not claim an email on a case that came by post or by hand', () => {
+    expect(line({ caseHasEmail: false })).toBe(
+      'Next: ask the complainant for documents, or mark them complete if everything came.',
+    );
+  });
+
+  it('does not speak of a complainant on an ethics notice', () => {
+    expect(line({ caseKind: 'ethics_notice' })).toBe(
+      'Email filed. Next: request the documents, or mark them complete if everything came.',
+    );
+  });
+
+  it('says who is awaited, or what is to be decided, on each kind the case page explains', () => {
+    for (const stage of [
+      'await_patient_docs',
+      'await_respondent_explanation',
+      'await_order_despatch',
+      'propose_ex_parte',
+      'propose_closure',
+      'no_next_step',
+    ]) {
+      expect(line({ stage, caseState: 'under_scrutiny' }), stage).toMatch(/^(Waiting for|Next:|No reply from) /);
+    }
+  });
+
+  it('stays quiet where the title already says it: an officer task later on, and RTI', () => {
+    expect(line({ caseState: 'under_scrutiny' })).toBeNull();
+    expect(line({ stage: 'rti_reply_due', caseState: null, caseKind: null })).toBeNull();
   });
 });
 

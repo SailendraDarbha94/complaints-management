@@ -59,6 +59,10 @@ export interface QueueItem {
   caseFileId: string | null;
   caseNumber: string | null;
   caseSummary: string | null;
+  /** Where the case stands, what kind it is, and whether an email is filed on it. */
+  caseState: string | null;
+  caseKind: string | null;
+  caseHasEmail: boolean;
   caseQuietDays: number | null;
   partyName: string | null;
   partyMobile: string | null;

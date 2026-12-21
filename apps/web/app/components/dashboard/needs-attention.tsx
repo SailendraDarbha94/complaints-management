@@ -1,4 +1,5 @@
 import type { QueueItem } from '@/lib/api';
+import { waitingLine } from '@/lib/reminder-hint';
 import { AlertIcon, ChevronIcon } from '../icons';
 import { PendingLink } from '../pending-link';
 
@@ -54,6 +55,7 @@ function Row({ item }: { item: QueueItem }) {
   // (today/page.tsx): a case with its case number, else an RTI application with its number.
   const toCase = Boolean(item.caseFileId && item.caseNumber);
   const toRti = !toCase && Boolean(item.rtiRequestId && item.rtiNo);
+  const waiting = waitingLine(item);
   const number = toCase ? item.caseNumber : toRti ? item.rtiNo : (item.caseNumber ?? 'No case');
 
   const body = (
@@ -64,6 +66,7 @@ function Row({ item }: { item: QueueItem }) {
       </span>
       <span className="dash-row-text">
         <span className="dash-row-title">{item.title}</span>
+        {waiting && <span className="dash-row-waiting">{waiting}</span>}
         <span className="dash-row-meta">
           {number}
           {item.partyName && ` · ${item.partyName}`}

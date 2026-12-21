@@ -329,6 +329,13 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+/* What the reminder still waits for: the line that tells the officer what clears it. */
+.dash .dash-row-waiting {
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 .dash .dash-row-meta {
   font-size: var(--fs-subhead);
   line-height: var(--lh-subhead);

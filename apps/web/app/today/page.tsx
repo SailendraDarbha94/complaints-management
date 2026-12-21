@@ -8,6 +8,7 @@ import {
   type TodayResponse,
 } from '@/lib/api';
 import { longDate } from '@/lib/dashboard-chart';
+import { waitingLine } from '@/lib/reminder-hint';
 import { lastRanWords } from '@/lib/ticker-words';
 import { AlertIcon } from '../components/icons';
 import { officerOnly } from '../components/officer-only';
@@ -170,11 +171,13 @@ function Group({ group }: { group: QueueGroup }) {
 }
 
 function Row({ item }: { item: QueueItem }) {
+  const waiting = waitingLine(item);
   return (
     <div className="row">
       <div className="t">
         {item.title}
         {item.isStatutory && <span className="statutory"> · statutory</span>}
+        {waiting && <span className="waiting">{waiting}</span>}
         <span className="meta">
           {item.caseFileId && item.caseNumber ? (
             <PendingLink className="case-link" href={`/cases/${item.caseFileId}`}>

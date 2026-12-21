@@ -33,6 +33,11 @@ export interface QueueItem {
   caseFileId: string | null;
   caseNumber: string | null;
   caseSummary: string | null;
+  /** Where the case stands and what kind it is, so a row can say what comes next on it. */
+  caseState: string | null;
+  caseKind: string | null;
+  /** An email is filed on the case: said on the row, because filing it is not the next step. */
+  caseHasEmail: boolean;
   /** How long the case itself has been parked, which is not the same as this timer. */
   caseQuietDays: number | null;
   /**
@@ -104,6 +109,9 @@ export class QueueService {
       case_file_id: string | null;
       case_number: string | null;
       case_summary: string | null;
+      case_state: string | null;
+      case_kind: string | null;
+      case_has_email: boolean;
       case_quiet_days: number | null;
       party_name: string | null;
       party_mobile: string | null;
@@ -124,6 +132,12 @@ export class QueueService {
              f.case_file_id,
              c.case_number,
              c.summary           AS case_summary,
+             c.state::text       AS case_state,
+             c.case_kind::text   AS case_kind,
+             EXISTS (SELECT 1 FROM mail_message m
+                     WHERE m.council_id = f.council_id
+                       AND m.case_file_id = f.case_file_id
+                       AND m.status = 'filed') AS case_has_email,
              CASE WHEN c.id IS NULL THEN NULL
                   ELSE (${todayDate}::date - c.waiting_since::date) END AS case_quiet_days,
              p.full_name         AS party_name,
@@ -166,6 +180,9 @@ export class QueueService {
       caseFileId: r.case_file_id,
       caseNumber: r.case_number,
       caseSummary: r.case_summary,
+      caseState: r.case_state,
+      caseKind: r.case_kind,
+      caseHasEmail: r.case_has_email,
       caseQuietDays: r.case_quiet_days == null ? null : Number(r.case_quiet_days),
       partyName: r.party_name,
       partyMobile: r.party_mobile,

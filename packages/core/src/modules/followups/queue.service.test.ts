@@ -245,6 +245,31 @@ describe('the Today queue', () => {
     });
   });
 
+  it('says where the case stands and whether an email is filed on it, so a row can say what is next', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const make = (summary: string) =>
+        intake.create(tx, ctx, { summary, receivedAt: RECEIVED, complainant: { fullName: 'Sri R. Test' } });
+      const emailed = await make('Came by email');
+      const posted = await make('Came by post');
+      // Only a filed email counts: one merely suggested for a case is still in the tray.
+      await tx.execute(sql`
+        INSERT INTO mail_message (council_id, raw_sha256, mailbox, envelope_from, envelope_date, subject,
+                                  status, case_file_id, filed_at, suggested_case_file_id)
+        VALUES (${councilId}::uuid, md5(random()::text), 'INBOX', 'a@example.test', now(), 'Filed',
+                'filed', ${emailed.caseFileId}::uuid, now(), NULL),
+               (${councilId}::uuid, md5(random()::text), 'INBOX', 'b@example.test', now(), 'Suggested',
+                'unfiled', NULL, NULL, ${posted.caseFileId}::uuid)`);
+
+      const items = (await queue.today(tx, ctx, '2026-09-10')).byUrgency.flatMap((g) => g.items);
+      const of = (id: string) => items.filter((i) => i.caseFileId === id);
+      expect(of(emailed.caseFileId)).toHaveLength(1);
+      expect(of(emailed.caseFileId)[0]).toMatchObject({
+        caseState: 'intake_received', caseKind: 'patient_complaint', caseHasEmail: true,
+      });
+      expect(of(posted.caseFileId)[0]).toMatchObject({ caseState: 'intake_received', caseHasEmail: false });
+    });
+  });
+
   it('reports how long the case itself has been quiet, not just the timer', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const c = await intake.create(tx, ctx, {

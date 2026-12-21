@@ -56,6 +56,9 @@ function item(n: number, over: Partial<QueueItem> = {}): QueueItem {
     caseFileId: `c${n}`,
     caseNumber: `KSDC/2026/00${10 + n}`,
     caseSummary: null,
+    caseState: null,
+    caseKind: null,
+    caseHasEmail: false,
     caseQuietDays: null,
     partyName: null,
     partyMobile: null,
@@ -167,6 +170,15 @@ describe('Follow-ups', () => {
     expect(html).toContain('aria-label="Mark done: Chase the reply 1"');
     expect(html).toContain('<p class="section-label">By who you are chasing</p>');
     expect(html).toContain('class="group-head g-respondent"');
+  });
+
+  it('says under a reminder what it is still waiting for', async () => {
+    const row = item(1, { stage: 'await_respondent_explanation', caseState: 'awaiting_respondent_reply' });
+    api.today = busy({ byUrgency: [group('overdue', 'Overdue', [row], 1)], byWaitingOn: [] });
+    expect(await render()).toContain(
+      '<span class="waiting">Waiting for the dentist’s reply. Clears when you add their reply to the case.</span>' +
+        '<span class="meta">',
+    );
   });
 
   it('leaves out "By who you are chasing" when no group is waiting on anyone (3.9 item 3)', async () => {

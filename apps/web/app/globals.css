@@ -599,6 +599,16 @@ body {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+/* What the reminder still waits for, between its title and its case number. */
+.row .waiting {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--f-body);
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 400;
+  color: var(--ink);
+}
 .row .meta {
   display: block;
   margin-top: 2px;

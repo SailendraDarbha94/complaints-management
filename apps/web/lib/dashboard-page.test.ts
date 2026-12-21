@@ -56,6 +56,9 @@ function item(n: number, over: Partial<QueueItem> = {}): QueueItem {
     caseFileId: `c${n}`,
     caseNumber: `KSDC/2026/00${10 + n}`,
     caseSummary: null,
+    caseState: null,
+    caseKind: null,
+    caseHasEmail: false,
     caseQuietDays: null,
     partyName: `Test Respondent ${n}`,
     partyMobile: null,
@@ -186,6 +189,31 @@ describe('the Dashboard, busy', () => {
     expect(html).toContain('<a href="/today" class="dash-more">and 5 more on Follow-ups</a>');
     // No Done, Snooze or Drop here.
     expect(html).not.toMatch(/<button[^>]*>(Done|Snooze|Drop)/);
+  });
+
+  it('says on the card that the email is filed and what is still to do', async () => {
+    const d = dashboard();
+    api.dashboard = {
+      ...d,
+      needsAttention: {
+        total: 1,
+        items: [
+          item(1, {
+            stage: 'ad_hoc',
+            title: 'Acknowledge and request documents',
+            caseState: 'intake_received',
+            caseKind: 'patient_complaint',
+            caseHasEmail: true,
+          }),
+        ],
+      },
+    };
+    const html = await render();
+    expect(html).toContain(
+      '<span class="dash-row-title">Acknowledge and request documents</span>' +
+        '<span class="dash-row-waiting">Email filed. Next: ask the complainant for documents, or mark them ' +
+        'complete if everything came.</span><span class="dash-row-meta">',
+    );
   });
 
   it('links a row only with the number that names it', async () => {
