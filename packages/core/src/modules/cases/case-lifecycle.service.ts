@@ -264,9 +264,11 @@ export class CaseLifecycleService {
     // their name. Two identical rows on a chain-clinic case are useless.
     let respondentPartyId: string | null = null;
     let respondentName: string | null = null;
+    // Counted after applyRespondentEffects, so a notice recorded by this step is in it.
+    let noticesSent = 0;
     if (input.caseRespondentId) {
-      const named = await tx.execute<{ party_id: string; full_name: string }>(sql`
-        SELECT p.id AS party_id, p.full_name
+      const named = await tx.execute<{ party_id: string; full_name: string; notice_count: number }>(sql`
+        SELECT p.id AS party_id, p.full_name, cr.notice_count
         FROM case_respondent cr
         JOIN case_party cp ON cp.id = cr.case_party_id
         JOIN party p ON p.id = cp.party_id
@@ -274,6 +276,7 @@ export class CaseLifecycleService {
       `);
       respondentPartyId = named.rows[0]?.party_id ?? null;
       respondentName = named.rows[0]?.full_name ?? null;
+      noticesSent = Number(named.rows[0]?.notice_count ?? 0);
     }
 
     const opened: FollowupStage[] = [];
@@ -282,19 +285,20 @@ export class CaseLifecycleService {
       // its clock runs from when the transition HAPPENED, not from when it was typed in.
       // Backfilling a case that has been sitting since August must produce a follow-up
       // that is honestly overdue today — not a fresh deadline that hides the delay.
-      await this.followups.open(
-        tx,
-        ctx,
-        {
-          stage,
-          caseFileId: input.caseFileId,
-          caseRespondentId: input.caseRespondentId ?? null,
-          waitingOnKind: waitingOnFor(target),
-          waitingOnPartyId: respondentPartyId,
-          ...(respondentName ? { title: `${respondentName} to send an explanation` } : {}),
-        },
-        occurredAt,
-      );
+      const chase = {
+        stage,
+        caseFileId: input.caseFileId,
+        caseRespondentId: input.caseRespondentId ?? null,
+        waitingOnKind: waitingOnFor(target),
+        waitingOnPartyId: respondentPartyId,
+        ...(respondentName ? { title: `${respondentName} to send an explanation` } : {}),
+      };
+      // A second or third notice to the same dentist restarts their chase from its own date.
+      if (input.event === 'ISSUE_RESPONDENT_NOTICE') {
+        await this.followups.openForNotice(tx, ctx, chase, noticesSent, occurredAt);
+      } else {
+        await this.followups.open(tx, ctx, chase, occurredAt);
+      }
       opened.push(stage);
     }
 

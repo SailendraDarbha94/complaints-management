@@ -130,28 +130,92 @@ export class FollowupService {
    * create a second identical obligation.
    */
   async open(tx: Tx, ctx: EngineContext, input: OpenFollowupInput, now?: Date): Promise<FollowupRow> {
-    const rule = followupRuleFor(ctx.config, input.stage);
-    const today = this.today(ctx.config, now);
-    const key = this.dedupeKey(input);
+    const existing = await this.liveFor(tx, ctx, input);
+    if (existing) return this.toRow(existing);
+    return this.insertNew(tx, ctx, input, this.today(ctx.config, now), this.firstDueOn(ctx, input, now));
+  }
 
-    const existing = await tx
+  /**
+   * Open the chase for a notice that has gone to a dentist, or restart the one already
+   * running. open() alone returned the live reminder unchanged, so a second notice left the
+   * first one's date standing: the register said a dentist was weeks late on a letter that
+   * had only just been sent to them.
+   *
+   * A restart is the next rung of the ladder, done as the tick does it: the old row is
+   * marked `escalated` and a new one linked to it, so notice 1 -> 2 -> 3 stays provable as
+   * separate obligations with their own dates. The new row falls due a full period after
+   * this notice, because the reply to THIS letter is what is now awaited - unlike the
+   * tick's row, which is due at once because it says a notice is owed.
+   *
+   * The rung is the number of notices that have really gone (`noticeNo`), not the old row's
+   * rung plus one. The tick climbs on time alone, so the two can differ, and the proposal at
+   * the top of the ladder should follow the notices, as ex parte eligibility does.
+   *
+   * Only ever forwards. A notice typed in late, whose own period would have ended no later
+   * than the date already standing, changes nothing - and neither does the same step
+   * arriving twice.
+   */
+  async openForNotice(
+    tx: Tx,
+    ctx: EngineContext,
+    input: OpenFollowupInput,
+    noticeNo: number,
+    now?: Date,
+  ): Promise<FollowupRow> {
+    const today = this.today(ctx.config, now);
+    const dueOn = this.firstDueOn(ctx, input, now);
+    const escalationLevel = Math.max(0, noticeNo - 1);
+
+    const existing = await this.liveFor(tx, ctx, input);
+    if (!existing) return this.insertNew(tx, ctx, input, today, dueOn, { escalationLevel });
+    if (!isBefore(existing.dueOn, dueOn)) return this.toRow(existing);
+
+    await tx
+      .update(followUp)
+      .set({ status: 'escalated' })
+      .where(and(eq(followUp.councilId, ctx.councilId), eq(followUp.id, existing.id)));
+    return this.insertNew(
+      tx,
+      ctx,
+      { ...input, assigneeUserId: input.assigneeUserId ?? existing.assigneeUserId },
+      today,
+      dueOn,
+      { escalationLevel, escalatedFromId: existing.id },
+    );
+  }
+
+  /** The live follow-up with this one's key, if there is one. There is never more than one. */
+  private async liveFor(tx: Tx, ctx: EngineContext, input: OpenFollowupInput) {
+    const [row] = await tx
       .select()
       .from(followUp)
       .where(
         and(
           eq(followUp.councilId, ctx.councilId),
-          eq(followUp.dedupeKey, key),
+          eq(followUp.dedupeKey, this.dedupeKey(input)),
           inArray(followUp.status, [...LIVE]),
         ),
       )
       .limit(1);
+    return row;
+  }
 
-    if (existing[0]) return this.toRow(existing[0]);
+  /** The date given, or the stage's own period counted from the day it opens. */
+  private firstDueOn(ctx: EngineContext, input: OpenFollowupInput, now?: Date): IsoDate {
+    if (input.dueOn) return input.dueOn;
+    const rule = followupRuleFor(ctx.config, input.stage);
+    return addDaysByBasis(this.today(ctx.config, now), rule.dueInDays, rule.basis, this.calendarOf(ctx.config));
+  }
 
-    const dueOn =
-      input.dueOn ??
-      addDaysByBasis(today, rule.dueInDays, rule.basis, this.calendarOf(ctx.config));
-
+  private async insertNew(
+    tx: Tx,
+    ctx: EngineContext,
+    input: OpenFollowupInput,
+    today: IsoDate,
+    dueOn: IsoDate,
+    rung: { escalationLevel?: number; escalatedFromId?: string } = {},
+  ): Promise<FollowupRow> {
+    const rule = followupRuleFor(ctx.config, input.stage);
     const [row] = await tx
       .insert(followUp)
       .values({
@@ -168,8 +232,9 @@ export class FollowupService {
         dueOn,
         isStatutory: rule.isStatutory,
         status: 'open',
-        escalationLevel: 0,
-        dedupeKey: key,
+        escalationLevel: rung.escalationLevel ?? 0,
+        escalatedFromId: rung.escalatedFromId ?? null,
+        dedupeKey: this.dedupeKey(input),
         createdBy: ctx.userId ?? null,
       })
       .returning();

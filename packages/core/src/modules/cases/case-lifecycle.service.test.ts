@@ -570,6 +570,54 @@ describe('the guards', () => {
   });
 });
 
+describe('a second notice', () => {
+  it('restarts that dentist’s reminder from the day it went, and leaves the other dentist’s alone', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx);
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL', occurredAt: RECEIVED });
+      const one = await makeRespondent(tx, { councilId, caseFileId });
+      const two = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr P. Shetty' });
+      const notice = (caseRespondentId: string, day: string) => {
+        const sentAt = new Date(`${day}T06:00:00Z`);
+        return lifecycle.apply(tx, ctx, {
+          caseFileId,
+          event: 'ISSUE_RESPONDENT_NOTICE',
+          caseRespondentId,
+          occurredAt: sentAt,
+          notice: { serviceMode: 'email', sentAt },
+        });
+      };
+      await notice(one.caseRespondentId, '2026-10-16');
+      await notice(two.caseRespondentId, '2026-10-16');
+      await notice(one.caseRespondentId, '2026-12-02');
+
+      const live = await tx.execute<{
+        case_respondent_id: string; opened_on: string; due_on: string; escalation_level: number;
+      }>(sql`
+        SELECT case_respondent_id, opened_on::text, due_on::text, escalation_level FROM follow_up
+        WHERE case_file_id = ${caseFileId}::uuid AND status = 'open'
+          AND stage = 'await_respondent_explanation'`);
+      const due = (day: string) =>
+        addDaysByBasis(day, 7, 'working_days', followups.calendarOf(ctx.config));
+      expect(live.rows).toHaveLength(2);
+      const by = new Map(live.rows.map((r) => [r.case_respondent_id, r]));
+      expect(by.get(one.caseRespondentId)).toMatchObject({
+        opened_on: '2026-12-02', due_on: due('2026-12-02'), escalation_level: 1,
+      });
+      expect(by.get(two.caseRespondentId)).toMatchObject({
+        opened_on: '2026-10-16', due_on: due('2026-10-16'), escalation_level: 0,
+      });
+
+      // A reply still ends the restarted reminder, and only that dentist's.
+      await lifecycle.apply(tx, ctx, {
+        caseFileId, event: 'RECORD_RESPONDENT_REPLY', caseRespondentId: one.caseRespondentId,
+      });
+      const left = await followups.liveForCase(tx, ctx, caseFileId);
+      expect(left.map((f) => f.caseRespondentId)).toEqual([two.caseRespondentId]);
+    });
+  });
+});
+
 describe('holds and reopening', () => {
   it('suppresses a case without inventing a state for it', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {

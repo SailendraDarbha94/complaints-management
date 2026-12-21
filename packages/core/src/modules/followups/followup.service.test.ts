@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql, type SQL } from 'drizzle-orm';
 import { closeDb, initDb, withCouncil, type Db, type Tx } from '@ksdc/db';
 import { KSDC_CONFIG, type CouncilConfig } from '@ksdc/config';
+import { addDaysByBasis } from '../../common/working-days.js';
 import { CLOSURE_NOTE, FollowupService, type EngineContext } from './followup.service.js';
 import { RtiService } from '../rti/rti.service.js';
 import { makeCaseFile, makeRespondent, seedCouncilAndOfficer } from '../../test-support/fixtures.js';
@@ -446,6 +447,106 @@ describe('escalation', () => {
       const live = await svc.liveForCase(tx, ctx, caseId);
       expect(live).toHaveLength(1);
       expect(live[0]!.escalationLevel).toBe(0);
+    });
+  });
+});
+
+describe('a further notice to the same dentist', () => {
+  const cal = svc.calendarOf(config);
+  const sevenDaysFrom = (d: string) => addDaysByBasis(d, 7, 'working_days', cal);
+  const chaseFor = (c: { caseFileId: string; caseRespondentId: string }) => ({
+    stage: 'await_respondent_explanation' as const,
+    ...c,
+    waitingOnKind: 'respondent' as const,
+    title: 'Dr A. Test to send an explanation',
+  });
+  const rungs = async (tx: Tx, caseFileId: string) =>
+    (
+      await tx.execute<{
+        id: string; status: string; opened_on: string; due_on: string;
+        escalation_level: number; escalated_from_id: string | null; title: string;
+      }>(sql`
+        SELECT id, status, opened_on::text, due_on::text, escalation_level, escalated_from_id, title
+        FROM follow_up WHERE case_file_id = ${caseFileId}::uuid AND stage = 'await_respondent_explanation'
+        ORDER BY created_at, opened_on, escalation_level`)
+    ).rows;
+
+  it('restarts the chase from its own date, as the next rung, and keeps the first as it was', async () => {
+    // Regression. The second notice left the first one's reminder live and unchanged, so the
+    // Dashboard called a dentist 58 days late on a letter sent to them 19 days before.
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await makeCaseWithRespondent(tx);
+      const first = await svc.openForNotice(tx, ctx, chaseFor(c), 1, at('2026-10-16'));
+      expect(first.escalationLevel).toBe(0);
+      const second = await svc.openForNotice(tx, ctx, chaseFor(c), 2, at('2026-12-02'));
+
+      expect(second.id).not.toBe(first.id);
+      expect(second.dueOn).toBe(sevenDaysFrom('2026-12-02'));
+      const rows = await rungs(tx, c.caseFileId);
+      expect(rows).toHaveLength(2);
+      expect(rows.find((r) => r.id === first.id)).toMatchObject({
+        status: 'escalated', opened_on: '2026-10-16', due_on: sevenDaysFrom('2026-10-16'), escalation_level: 0,
+      });
+      expect(rows.find((r) => r.id === second.id)).toMatchObject({
+        status: 'open', opened_on: '2026-12-02', escalation_level: 1, escalated_from_id: first.id,
+      });
+    });
+  });
+
+  it('changes nothing when the same notice arrives twice, or an older one is typed in late', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await makeCaseWithRespondent(tx);
+      const live = await svc.openForNotice(tx, ctx, chaseFor(c), 1, at('2026-12-02'));
+      for (const [no, day] of [[1, '2026-12-02'], [2, '2026-12-02'], [2, '2026-10-16']] as const) {
+        const again = await svc.openForNotice(tx, ctx, chaseFor(c), no, at(day));
+        expect(again).toMatchObject({ id: live.id, dueOn: live.dueOn, status: 'open' });
+      }
+      expect(await rungs(tx, c.caseFileId)).toHaveLength(1);
+    });
+  });
+
+  it('answers the reminder that said a notice was owed, and gives the letter its full period', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await makeCaseWithRespondent(tx);
+      await svc.openForNotice(tx, ctx, chaseFor(c), 1, DAY0);
+      // The tick asks for the second notice: a rung due the day it is raised.
+      await svc.tick(tx, ctx, at('2026-10-05'));
+      const [owed] = await svc.liveForCase(tx, ctx, c.caseFileId);
+      expect(owed).toMatchObject({ escalationLevel: 1, dueOn: '2026-10-05' });
+
+      const sent = await svc.openForNotice(tx, ctx, chaseFor(c), 2, at('2026-10-05'));
+      expect(sent).toMatchObject({ escalationLevel: 1, dueOn: sevenDaysFrom('2026-10-05') });
+      // The tick's own words are not carried on: this is a new letter, not an unlogged reply.
+      expect(sent.title).toBe('Dr A. Test to send an explanation');
+      // Not chased again until the new date and the grace gap have both gone by.
+      expect((await svc.tick(tx, ctx, at(sent.dueOn))).escalated).toBe(0);
+      expect((await svc.liveForCase(tx, ctx, c.caseFileId)).map((f) => f.id)).toEqual([sent.id]);
+    });
+  });
+
+  it('still ends in one proposal after the third notice, and never before it', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await makeCaseWithRespondent(tx);
+      await svc.openForNotice(tx, ctx, chaseFor(c), 1, DAY0);
+      await svc.openForNotice(tx, ctx, chaseFor(c), 2, at('2026-10-05'));
+      const third = await svc.openForNotice(tx, ctx, chaseFor(c), 3, at('2026-10-26'));
+      expect(third.escalationLevel).toBe(2);
+
+      expect(await svc.tick(tx, ctx, at(third.dueOn))).toMatchObject({ escalated: 0, proposals: 0 });
+      expect(await svc.tick(tx, ctx, at('2026-12-01'))).toMatchObject({ escalated: 0, proposals: 1 });
+      const live = await svc.liveForCase(tx, ctx, c.caseFileId);
+      expect(live.map((f) => f.stage)).toEqual(['propose_ex_parte']);
+    });
+  });
+
+  it('restarts a snoozed chase as an open one', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await makeCaseWithRespondent(tx);
+      const first = await svc.openForNotice(tx, ctx, chaseFor(c), 1, DAY0);
+      await svc.snooze(tx, ctx, { followUpId: first.id, until: '2026-12-20' });
+      const second = await svc.openForNotice(tx, ctx, chaseFor(c), 2, at('2026-10-05'));
+      expect(second).toMatchObject({ status: 'open', snoozedUntil: null });
+      expect((await svc.liveForCase(tx, ctx, c.caseFileId)).map((f) => f.id)).toEqual([second.id]);
     });
   });
 });
