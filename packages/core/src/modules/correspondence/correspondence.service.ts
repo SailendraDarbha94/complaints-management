@@ -351,6 +351,33 @@ export class CorrespondenceService {
    * the respondent's notice counter moves — in the same transaction, so the register can
    * never show a letter sent without the consequence, or the consequence without the letter.
    */
+  /**
+   * After a reminder to the complainant went: restart the documents chase as the next rung,
+   * due a full period from the day it went, and stand down a pending closure proposal. Only
+   * while the case waits for the documents; on any other step the letter moves nothing.
+   */
+  private async restartDocumentsChase(tx: Tx, ctx: EngineContext, caseFileId: string, sentAt: Date): Promise<void> {
+    const at = await tx.execute<{ state: CaseState; reminders: number }>(sql`
+      SELECT c.state::text AS state,
+             (SELECT count(*)::int FROM correspondence k
+               WHERE k.council_id = c.council_id AND k.case_file_id = c.id
+                 AND k.kind = 'request_docs_reminder' AND k.sent_at IS NOT NULL) AS reminders
+      FROM case_file c
+      WHERE c.council_id = ${ctx.councilId}::uuid AND c.id = ${caseFileId}::uuid
+    `);
+    const row = at.rows[0];
+    if (!row || row.state !== 'awaiting_complainant_documents') return;
+    await this.followups.supersede(tx, ctx, { caseFileId, stages: ['propose_closure'] });
+    // The request itself (by letter or by the button) and each reminder sent, this one included.
+    await this.followups.openForNotice(
+      tx,
+      ctx,
+      { stage: 'await_patient_docs', caseFileId, caseRespondentId: null, waitingOnKind: 'complainant' },
+      1 + Number(row.reminders),
+      sentAt,
+    );
+  }
+
   async markSent(
     tx: Tx,
     ctx: EngineContext,
@@ -424,6 +451,14 @@ export class CorrespondenceService {
       SET sent_at = ${args.sentAt}, sent_date_source = ${dateSource}::date_source
       WHERE id = ${letter.id}::uuid
     `);
+
+    // A reminder to the complainant is to the documents chase what a further notice is to
+    // a dentist's: the chase restarts from the day it went (openForNotice), and a pending
+    // "decide whether to close" is answered by it. It used to change nothing, so the ladder
+    // could propose closing before the date the letter itself had given.
+    if (letter.kind === 'request_docs_reminder' && letter.case_file_id) {
+      await this.restartDocumentsChase(tx, ctx, letter.case_file_id, args.sentAt);
+    }
 
     if (!event || !letter.case_file_id) return { transitioned: null };
 

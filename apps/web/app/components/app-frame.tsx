@@ -6,6 +6,7 @@ import type { FrameIdentity } from '@/lib/frame-identity';
 import { isBarePath } from '@/lib/nav';
 import type { NavCounts } from '@/lib/nav-counts';
 import { Sidebar } from './sidebar';
+import { useFreshOnReturn } from './use-fresh-on-return';
 import { useNavCounts } from './use-nav-counts';
 
 /**
@@ -39,6 +40,8 @@ export function AppFrame({
   const pathname = usePathname() ?? '/';
   const framed = identity !== null && !isBarePath(pathname);
   const shown = useNavCounts({ server: counts, pathname, signedIn: identity !== null, enabled: framed, apiUrl });
+  // And the page under it, on the same occasions (use-fresh-on-return.ts).
+  useFreshOnReturn(framed);
   return (
     <div className={framed ? 'app app-framed ui' : 'app'}>
       {framed && <Sidebar identity={identity} counts={shown} apiUrl={apiUrl} pathname={pathname} />}

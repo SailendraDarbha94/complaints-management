@@ -131,7 +131,12 @@ export const TRANSITIONS: readonly TransitionRule[] = [
     // how reminders 2 and 3 go to the same dentist, and how a first notice reaches a
     // co-respondent named later on a chain-clinic complaint. Restricting it to
     // `under_scrutiny` would make the three-notice ladder unreachable.
-    from: ['under_scrutiny', 'awaiting_respondent_reply'],
+    //
+    // And from `ready_for_committee`: when every dentist has answered (or been dropped) the
+    // case moves there by itself, and a dentist named after that - the right one, once the
+    // first was dropped as named in error - could otherwise never be served. A notice puts
+    // the case back to waiting on them.
+    from: ['under_scrutiny', 'awaiting_respondent_reply', 'ready_for_committee'],
     to: 'awaiting_respondent_reply',
     scope: 'case',
     phase: 1,

@@ -723,6 +723,54 @@ describe('a second notice', () => {
   });
 });
 
+describe('a dentist written to again, or named late', () => {
+  it("stands down that dentist's ex parte proposal when a further notice goes to them", async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx);
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL' });
+      const r = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr Written Again' });
+      const notice = () =>
+        lifecycle.apply(tx, ctx, {
+          caseFileId, event: 'ISSUE_RESPONDENT_NOTICE', caseRespondentId: r.caseRespondentId,
+          notice: { serviceMode: 'email', sentAt: new Date() },
+        });
+      await notice();
+      // As the nightly job raises it when the ladder runs out.
+      await followups.open(tx, ctx, { stage: 'propose_ex_parte', caseFileId, caseRespondentId: r.caseRespondentId, waitingOnKind: 'council_officer' });
+
+      await notice();
+      const live = (await followups.liveForCase(tx, ctx, caseFileId)).map((f) => f.stage);
+      expect(live).toEqual(['await_respondent_explanation']);
+    });
+  });
+
+  it('serves a dentist named after the others had all answered, and the case waits for them again', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx);
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL' });
+      const wrong = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr Named In Error' });
+      await lifecycle.apply(tx, ctx, {
+        caseFileId, event: 'ISSUE_RESPONDENT_NOTICE', caseRespondentId: wrong.caseRespondentId,
+        notice: { serviceMode: 'email', sentAt: new Date() },
+      });
+      await lifecycle.apply(tx, ctx, {
+        caseFileId, event: 'DROP_RESPONDENT', caseRespondentId: wrong.caseRespondentId, reason: 'Never treated this patient',
+      });
+      expect((await stateOf(tx, caseFileId)).state).toBe('ready_for_committee');
+
+      // The right dentist, named now, could never be served: the notice was refused.
+      const right = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr The Right One' });
+      await lifecycle.apply(tx, ctx, {
+        caseFileId, event: 'ISSUE_RESPONDENT_NOTICE', caseRespondentId: right.caseRespondentId,
+        notice: { serviceMode: 'email', sentAt: new Date() },
+      });
+      expect((await stateOf(tx, caseFileId)).state).toBe('awaiting_respondent_reply');
+      const chased = (await followups.liveForCase(tx, ctx, caseFileId)).filter((f) => f.stage === 'await_respondent_explanation');
+      expect(chased.map((f) => f.caseRespondentId)).toEqual([right.caseRespondentId]);
+    });
+  });
+});
+
 describe('holds and reopening', () => {
   it('suppresses a case without inventing a state for it', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
@@ -787,6 +835,22 @@ describe('holds and reopening', () => {
 
       const after = await dueOf();
       expect(Date.parse(after) - Date.parse(before)).toBe(30 * 86_400_000);
+    });
+  });
+
+  it('lifts the hold when a held case is closed, so reopening it brings it back onto the lists', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx);
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'PUT_ON_HOLD', reason: 'Before the consumer forum' });
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'CLOSE', reason: 'Court seized of the matter', closureReason: 'court_seized' });
+      expect((await stateOf(tx, caseFileId)).on_hold).toBe(false);
+
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'REOPEN', reason: 'The court ordered a rehearing' });
+      const row = await stateOf(tx, caseFileId);
+      expect(row).toMatchObject({ state: 'under_scrutiny', on_hold: false });
+      // Its "no next step" is live, and a held case would have kept it off every list.
+      const live = await followups.liveForCase(tx, ctx, caseFileId);
+      expect(live.map((f) => f.stage)).toContain('no_next_step');
     });
   });
 

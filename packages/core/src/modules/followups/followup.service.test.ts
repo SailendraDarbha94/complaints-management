@@ -280,6 +280,38 @@ describe('escalation', () => {
     });
   });
 
+  it('says it once however many rungs, and not at all on the officer\'s own task', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const chased = await makeCaseWithRespondent(tx);
+      const party = await tx.execute<{ id: string }>(sql`
+        SELECT cp.party_id AS id FROM case_respondent cr JOIN case_party cp ON cp.id = cr.case_party_id
+        WHERE cr.id = ${chased.caseRespondentId}::uuid`);
+      await svc.open(tx, ctx, {
+        stage: 'await_respondent_explanation', caseFileId: chased.caseFileId,
+        caseRespondentId: chased.caseRespondentId, waitingOnKind: 'respondent',
+        waitingOnPartyId: party.rows[0]!.id, title: 'Dr Test Respondent to send an explanation',
+      }, DAY0);
+      const ownTask = await makeCase(tx, 'awaiting_order_despatch');
+      await svc.open(tx, ctx, { stage: 'await_order_despatch', caseFileId: ownTask, waitingOnKind: 'council_officer' }, DAY0);
+
+      // Two rungs, then the proposal.
+      for (const d of ['2026-09-28', '2026-10-08', '2026-10-20', '2026-11-02']) await svc.tick(tx, ctx, at(d));
+
+      const titles = await tx.execute<{ stage: string; title: string; escalation_level: number }>(sql`
+        SELECT stage, title, escalation_level FROM follow_up
+        WHERE case_file_id IN (${chased.caseFileId}::uuid, ${ownTask}::uuid) ORDER BY created_at, escalation_level`);
+      for (const r of titles.rows.filter((x) => x.stage === 'await_respondent_explanation' && x.escalation_level > 0)) {
+        expect(r.title).toBe('Dr Test Respondent to send an explanation - no reply logged, check the mailbox');
+      }
+      for (const r of titles.rows.filter((x) => x.stage === 'await_order_despatch')) {
+        expect(r.title).not.toMatch(/no reply logged/);
+      }
+      // The proposal names the dentist, so two on one case are two different cards.
+      const proposal = titles.rows.find((x) => x.stage === 'propose_ex_parte');
+      expect(proposal!.title).toBe('Decide whether to proceed ex parte against Dr Test Respondent');
+    });
+  });
+
   it('waits the configured gap rather than escalating every single day', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const { caseFileId: caseId, caseRespondentId } = await makeCaseWithRespondent(tx);

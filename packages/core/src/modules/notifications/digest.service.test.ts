@@ -364,10 +364,36 @@ describe('where the reminder goes, and what it may carry', () => {
   });
 
   it('still says something useful on a quiet day', () => {
-    const empty = { summary: { total: 0 }, byUrgency: [], byWaitingOn: [] } as unknown as Parameters<
-      typeof renderNudge
-    >[0];
+    const empty = {
+      summary: { total: 0, needsDecision: 0, overdue: 0, dueToday: 0, thisWeek: 0, snoozed: 0 },
+      byUrgency: [],
+      byWaitingOn: [],
+    } as unknown as Parameters<typeof renderNudge>[0];
     const nudge = renderNudge(empty, { councilName: 'KSDC', officerName: 'Dental Officer' });
     expect(nudge).toContain('Nothing needs you today');
+  });
+
+  it('counts what the sidebar counts: a decision, something late, something due today', () => {
+    // One decision, two later this month, one snoozed: the queue's total is 4, but one
+    // thing needs the officer today - the badge says 1, and so must the email.
+    const queue = {
+      summary: { total: 4, needsDecision: 1, overdue: 0, dueToday: 0, thisWeek: 0, snoozed: 1 },
+      byUrgency: [],
+      byWaitingOn: [],
+    } as unknown as Parameters<typeof renderNudge>[0];
+    const nudge = renderNudge(queue, { councilName: 'KSDC', officerName: 'Dental Officer' });
+    expect(nudge).toContain('1 item needs attention:');
+    expect(nudge).not.toMatch(/4 items/);
+
+    // Only later and snoozed items: nothing today, as the full digest's subject says.
+    const later = {
+      summary: { total: 3, needsDecision: 0, overdue: 0, dueToday: 0, thisWeek: 2, snoozed: 1 },
+      byUrgency: [],
+      byWaitingOn: [],
+    } as unknown as Parameters<typeof renderNudge>[0];
+    const quiet = renderNudge(later, { councilName: 'KSDC', officerName: 'Dental Officer' });
+    expect(quiet).toContain('Nothing needs you today');
+    expect(quiet).toContain('Coming up: 2 later this week.');
+    expect(digestSubject(later, 'KSDC')).toBe('[KSDC] Nothing needs you today');
   });
 });

@@ -382,6 +382,28 @@ describe('"I have sent this"', () => {
     });
   });
 
+  it('restarts the documents reminder when a reminder letter goes, and stands down a closure proposal', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const c = await newCase(tx);
+      // The request, recorded on 10 September.
+      const request = await correspondence.draft(tx, ctx, { caseFileId: c.caseFileId, kind: 'request_docs', now: SENT });
+      await correspondence.markSent(tx, ctx, { correspondenceId: request.correspondenceId, sentAt: SENT });
+      // The ladder ran out and the nightly job proposed closing.
+      await followups.open(tx, ctx, { stage: 'propose_closure', caseFileId: c.caseFileId, waitingOnKind: 'council_officer' });
+
+      // A reminder letter goes on 5 October instead.
+      const later = new Date('2026-10-05T06:00:00Z');
+      const reminder = await correspondence.draft(tx, ctx, { caseFileId: c.caseFileId, kind: 'request_docs_reminder', now: later });
+      await correspondence.markSent(tx, ctx, { correspondenceId: reminder.correspondenceId, sentAt: later });
+
+      const live = await tx.execute<{ stage: string; opened_on: string; escalation_level: number }>(sql`
+        SELECT stage, opened_on::text, escalation_level FROM follow_up
+        WHERE case_file_id = ${c.caseFileId}::uuid AND status IN ('open','snoozed')`);
+      // One documents chase, restarted from the letter's own day as the second rung; no proposal.
+      expect(live.rows).toEqual([{ stage: 'await_patient_docs', opened_on: '2026-10-05', escalation_level: 1 }]);
+    });
+  });
+
   it('refuses to record the same letter as sent twice', async () => {
     await withCouncil({ councilId, userId: officerId }, async (tx) => {
       const c = await newCase(tx);

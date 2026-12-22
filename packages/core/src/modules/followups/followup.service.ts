@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
-import { followUp } from '@ksdc/db';
+import { followUp, party } from '@ksdc/db';
 import type { CouncilConfig } from '@ksdc/config';
 import { followupRuleFor } from '@ksdc/config';
 import type { FollowupStage, WaitingOn } from '@ksdc/contracts';
@@ -763,6 +763,17 @@ export class FollowupService {
         const stage: FollowupStage =
           rule.terminalAction === 'propose_ex_parte' ? 'propose_ex_parte' : 'propose_closure';
 
+        // Named, with the dentist's party carried: two dentists' proposals on one case were
+        // two identical cards, with neither the name nor the phone number to tell them apart.
+        const who = row.waitingOnPartyId
+          ? (
+              await tx
+                .select({ name: party.fullName })
+                .from(party)
+                .where(and(eq(party.councilId, ctx.councilId), eq(party.id, row.waitingOnPartyId)))
+                .limit(1)
+            )[0]?.name
+          : undefined;
         const proposal = await this.open(
           tx,
           ctx,
@@ -772,9 +783,13 @@ export class FollowupService {
             caseRespondentId: row.caseRespondentId,
             // A proposal is a decision for the officer, so the case now waits on us.
             waitingOnKind: 'council_officer',
+            waitingOnPartyId: row.waitingOnPartyId,
+            ...(who && stage === 'propose_ex_parte'
+              ? { title: `Decide whether to proceed ex parte against ${who}` }
+              : {}),
             detail:
               `Opened automatically after ${row.escalationLevel + 1} reminders on ` +
-              `"${row.title}" with no reply logged. The software has not decided anything.`,
+              `"${withoutNoReply(row.title)}" with no reply logged. The software has not decided anything.`,
           },
           now,
         );
@@ -813,7 +828,7 @@ export class FollowupService {
         assigneeUserId: row.assigneeUserId,
         // Never "did not respond" — in Phase 1 the officer logs inbound mail by hand, so
         // the software genuinely cannot tell silence from an unlogged reply.
-        title: `${row.title} - no reply logged, check the mailbox`,
+        title: escalatedTitle(row.title, row.waitingOnKind),
         detail: row.detail,
         openedOn: today,
         // Due today: this reminder is owed now. The gap to the next one is applied by
@@ -976,3 +991,22 @@ export class FollowupService {
 }
 
 export { daysOverdue, isNull };
+
+/** What an escalated reminder adds to its title, when somebody outside is being chased. */
+const NO_REPLY = ' - no reply logged, check the mailbox';
+
+/**
+ * The title of the next rung. Said once, not once per rung - it was appended to the title it
+ * already carried, so a third rung read "... check the mailbox - no reply logged, check the
+ * mailbox - no reply logged, check the mailbox" - and only where a reply is awaited: the
+ * officer's own tasks ("Dispatch the decision letters", "prepare the RTI reply") wait for
+ * nobody's mail.
+ */
+export function escalatedTitle(title: string, waitingOnKind: string): string {
+  if (waitingOnKind === 'council_officer') return title;
+  return title.endsWith(NO_REPLY) ? title : `${title}${NO_REPLY}`;
+}
+
+function withoutNoReply(title: string): string {
+  return title.endsWith(NO_REPLY) ? title.slice(0, -NO_REPLY.length) : title;
+}

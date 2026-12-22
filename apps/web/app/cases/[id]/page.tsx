@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
+import { isUuid } from '@/lib/history-copy-request';
 import {
   DATE_MARK_NOTES,
   ISSUED_COPY_PURPOSE_WORDS,
@@ -55,18 +56,22 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   const gate = await officerOnly();
   if (gate.notice) return gate.notice;
   const { id } = await params;
+  // A cut-short or mistyped link: "not found", not the database refusing the id.
+  if (!isUuid(id)) notFound();
 
   let data: CaseDetail;
+  let issuedCopies: Awaited<ReturnType<typeof fetchHistoryCopies>>['copies'];
   try {
     data = await fetchCase(id);
+    if (!data.case) notFound();
+    // The numbered copies issued of its history: who each went to, and why. Contents stay
+    // in the register until a copy is opened. Inside the try, so a session that expires
+    // between the two requests goes to sign-in rather than to an error.
+    ({ copies: issuedCopies } = await fetchHistoryCopies(id));
   } catch (err) {
     if (isUnauthorized(err)) redirect('/signin');
     throw err;
   }
-  if (!data.case) notFound();
-  // The numbered copies issued of its history: who each went to, and why. Contents stay in
-  // the register until a copy is opened.
-  const { copies: issuedCopies } = await fetchHistoryCopies(id);
 
   const c = data.case;
   const complainant = data.parties.find((p) => p.role === 'complainant');

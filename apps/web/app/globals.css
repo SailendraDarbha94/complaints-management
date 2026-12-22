@@ -730,6 +730,12 @@ body {
   min-height: var(--hit);
   text-decoration: none;
 }
+/* "Try again" on the error page is a button (it calls reset()), drawn as its neighbour link. */
+.error .error-links .link-button {
+  min-height: var(--hit);
+  font: inherit;
+  font-weight: inherit;
+}
 .error .logout {
   max-width: 240px;
   margin-top: 8px;

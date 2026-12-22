@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement as h, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseDetail, CaseListRow } from '@/lib/api';
 
 /**
@@ -111,7 +111,8 @@ const row = (n: number, over: Partial<CaseListRow> = {}): CaseListRow => ({
   ...over,
 });
 
-const params = Promise.resolve({ id: 'c1' });
+// A well-formed id: the pages answer "not found" to a malformed one before asking for it.
+const params = Promise.resolve({ id: '00000000-0000-4000-8000-0000000000c1' });
 
 async function casePage(): Promise<string> {
   const Page = (await import('@/app/cases/[id]/page')).default;
@@ -130,6 +131,18 @@ beforeEach(() => {
     row(2, { state: 'closed', closed_at: '2026-11-30T06:00:00Z', closure_reason: 'withdrawn' }),
   ];
 });
+
+
+// Loaded once, before the tests and on their own clock, as dashboard-route.test.ts loads
+// its route: the first import of a page pulls in its components and the shared packages,
+// which on a busy machine took longer than a test's 5 seconds and failed whichever test
+// came first for its time, not for anything it checks.
+beforeAll(async () => {
+  await import('@/app/archive/page');
+  await import('@/app/cases/[id]/compose/page');
+  await import('@/app/cases/[id]/page');
+  await import('@/app/cases/page');
+}, 60_000);
 
 describe('crumbs', () => {
   it('start at Cases on an open case, with no Today crumb', async () => {

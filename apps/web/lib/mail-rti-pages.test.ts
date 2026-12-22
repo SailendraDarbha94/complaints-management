@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement as h, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RtiClock, RtiFile, RtiRequest, TrayMessage } from '@/lib/api';
 
 /**
@@ -109,6 +109,10 @@ function rti(over: Partial<RtiRequest> = {}): RtiRequest {
   };
 }
 
+// Well-formed ids for the pages, which answer "not found" to a malformed one before asking.
+const Q1 = '00000000-0000-4000-8000-0000000000a1';
+const M1 = '00000000-0000-4000-8000-0000000000b1';
+
 function rtiFile(r: RtiRequest, c: RtiClock): RtiFile {
   return {
     request: r,
@@ -212,6 +216,21 @@ beforeEach(() => {
   st.rtiFile = rtiFile(rti(), clock());
 });
 
+
+// Loaded once, before the tests and on their own clock, as dashboard-route.test.ts loads
+// its route: the first import of a page pulls in its components and the shared packages,
+// which on a busy machine took longer than a test's 5 seconds and failed whichever test
+// came first for its time, not for anything it checks.
+beforeAll(async () => {
+  await import('@/app/intake/[id]/page');
+  await import('@/app/intake/assistant/page');
+  await import('@/app/intake/page');
+  await import('@/app/register/page');
+  await import('@/app/rti/[id]/page');
+  await import('@/app/rti/new/page');
+  await import('@/app/rti/page');
+}, 60_000);
+
 describe('crumbs and segmented controls', () => {
   it('gives Inward mail no crumb bar, only its Waiting / Filed / Set aside control', async () => {
     const TrayPage = (await import('@/app/intake/page')).default;
@@ -237,7 +256,7 @@ describe('crumbs and segmented controls', () => {
 
     const msg = render(
       await MessagePage({
-        params: Promise.resolve({ id: 'm1' }),
+        params: Promise.resolve({ id: M1 }),
         searchParams: Promise.resolve({}),
       }),
     );
@@ -256,7 +275,7 @@ describe('crumbs and segmented controls', () => {
     expect(crumbBars(created)[0]).toMatch(/^<nav class="crumbs"><a href="\/rti">RTI<\/a>/);
     expect(crumbBars(created)[0]).toContain('<span class="here">New</span>');
 
-    const file = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    const file = render(await RtiFilePage({ params: Promise.resolve({ id: Q1 }) }));
     expect(crumbBars(file)[0]).toMatch(/^<nav class="crumbs"><a href="\/rti">RTI<\/a>/);
 
     for (const html of [msg, report, created, file]) expect(html).not.toContain('/today');
@@ -347,7 +366,7 @@ describe('red means a party is overdue, nothing else', () => {
       }),
     );
     const RtiFilePage = (await import('@/app/rti/[id]/page')).default;
-    const html = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    const html = render(await RtiFilePage({ params: Promise.resolve({ id: Q1 }) }));
     expect(html).toContain('<div class="rti-clock is-late">');
     expect(html).toContain('<div class="rti-warn grave">Sent AFTER the statutory period.</div>');
     expect(html).toMatch(/<div class="rti-warn">Accepted as a life-or-liberty request/);
@@ -360,7 +379,7 @@ describe('red means a party is overdue, nothing else', () => {
       clock({ daysRemaining: -3, onFeeHold: true }),
     );
     const RtiFilePage = (await import('@/app/rti/[id]/page')).default;
-    const html = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    const html = render(await RtiFilePage({ params: Promise.resolve({ id: Q1 }) }));
     expect(html).toContain('<strong>Clock stopped</strong> until the further fee of Rs 40 is');
     expect(html).not.toContain('days over');
     expect(html).not.toContain('is-late');
@@ -375,7 +394,7 @@ describe('red means a party is overdue, nothing else', () => {
       ],
     };
     const RtiFilePage = (await import('@/app/rti/[id]/page')).default;
-    const html = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    const html = render(await RtiFilePage({ params: Promise.resolve({ id: Q1 }) }));
     expect(html).toContain('aria-label="Mark done: RTI/1 prepare"');
     expect(html).toContain('aria-label="Drop: RTI/1 prepare"');
     expect(html).toContain('aria-label="Snooze: RTI/1 deadline"');
@@ -390,7 +409,7 @@ describe('red means a party is overdue, nothing else', () => {
     const MessagePage = (await import('@/app/intake/[id]/page')).default;
     const html = render(
       await MessagePage({
-        params: Promise.resolve({ id: 'm1' }),
+        params: Promise.resolve({ id: M1 }),
         searchParams: Promise.resolve({}),
       }),
     );

@@ -254,10 +254,22 @@ export function onCouncilDomain(address: string, councilDomain: string): boolean
   return address.trim().toLowerCase().endsWith(`@${councilDomain}`);
 }
 
+/**
+ * What needs the officer today: a decision, something late, or something due today - the
+ * count the sidebar's Follow-ups badge and the full digest's subject use. The nudge used
+ * the queue's whole total, later and snoozed items included, so it said "4 items today"
+ * beside a badge saying 1, and "3 items today" on a morning the full digest called empty.
+ */
+function needsYouToday(queue: TodayQueue): number {
+  const { needsDecision, overdue, dueToday } = queue.summary;
+  return needsDecision + overdue + dueToday;
+}
+
 function nudgeSubject(queue: TodayQueue, code: string): string {
-  const { total, overdue } = queue.summary;
-  if (total === 0) return `${code}: nothing needs you today`;
-  return `${code}: ${total} item${total === 1 ? '' : 's'} today${overdue > 0 ? `, ${overdue} late` : ''}`;
+  const { overdue } = queue.summary;
+  const n = needsYouToday(queue);
+  if (n === 0) return `${code}: nothing needs you today`;
+  return `${code}: ${n} item${n === 1 ? '' : 's'} today${overdue > 0 ? `, ${overdue} late` : ''}`;
 }
 
 /**
@@ -283,15 +295,24 @@ export function renderNudge(
   lines.push(`Good morning, ${who.officerName}.`);
   lines.push('');
 
-  if (summary.total === 0) {
+  const n = needsYouToday(queue);
+  if (n === 0) {
     lines.push('Nothing needs you today. Every open case has a next step scheduled.');
+    if (summary.thisWeek > 0) {
+      lines.push('');
+      lines.push(`Coming up: ${summary.thisWeek} later this week.`);
+    }
   } else {
-    lines.push(`${summary.total} item${summary.total === 1 ? '' : 's'} need attention:`);
+    lines.push(`${n} item${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} attention:`);
     lines.push('');
     if (summary.needsDecision > 0) lines.push(`  ${summary.needsDecision} needing a decision`);
     if (summary.overdue > 0) lines.push(`  ${summary.overdue} overdue`);
     if (summary.dueToday > 0) lines.push(`  ${summary.dueToday} due today`);
-    if (summary.thisWeek > 0) lines.push(`  ${summary.thisWeek} later this week`);
+    // Said apart from the count above, which it is not part of.
+    if (summary.thisWeek > 0) {
+      lines.push('');
+      lines.push(`Coming up: ${summary.thisWeek} later this week.`);
+    }
     lines.push('');
     lines.push(`Open the register: ${webUrl}/today`);
   }

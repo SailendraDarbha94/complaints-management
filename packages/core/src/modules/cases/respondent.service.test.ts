@@ -149,6 +149,19 @@ describe('naming a dentist', () => {
     });
   });
 
+  it('refuses to name anyone once the committee has decided', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await newCase(tx);
+      await tx.execute(sql`
+        UPDATE case_file SET state = 'awaiting_order_despatch'
+        WHERE id = ${c.caseFileId}::uuid
+      `);
+      await expect(
+        respondents.add(tx, ctx, { caseFileId: c.caseFileId, fullName: 'Dr Late' }),
+      ).rejects.toThrow(/committee has already decided/);
+    });
+  });
+
   it('takes an establishment as well as a person', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const c = await newCase(tx);

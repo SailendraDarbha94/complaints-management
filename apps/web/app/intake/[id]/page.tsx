@@ -1,4 +1,5 @@
 import type { Route } from 'next';
+import { isUuid } from '@/lib/history-copy-request';
 import { notFound, redirect } from 'next/navigation';
 import { officerOnly } from '@/app/components/officer-only';
 import {
@@ -48,6 +49,8 @@ export default async function MessagePage({
   const gate = await officerOnly();
   if (gate.notice) return gate.notice;
   const { id } = await params;
+  // A cut-short or mistyped link: "not found", not the database refusing the id.
+  if (!isUuid(id)) notFound();
   const { case: chosenCase, kind: chosenKind } = await searchParams;
 
   let data: TrayMessage;

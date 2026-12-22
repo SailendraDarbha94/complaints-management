@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { isUuid } from '@/lib/history-copy-request';
+import { redirect, notFound } from 'next/navigation';
 import { cache } from 'react';
 import type { HistoryCopy } from '@ksdc/contracts';
 import { officerOnly } from '@/app/components/officer-only';
@@ -59,6 +60,8 @@ export async function generateMetadata({
   const gate = await officerOnly();
   if (gate.notice) return {};
   const { id } = await params;
+  // A cut-short or mistyped link: "not found", not the database refusing the id.
+  if (!isUuid(id)) notFound();
   const r = requestOf(await searchParams);
   const data = await load(id, r.copy, r.complaint, r.letters);
   return { title: data instanceof ApiError ? 'Case history' : data.history.header.caseNumber };
@@ -82,6 +85,8 @@ export default async function CaseHistoryPage({
   const gate = await officerOnly();
   if (gate.notice) return gate.notice;
   const { id } = await params;
+  // A cut-short or mistyped link: "not found", not the database refusing the id.
+  if (!isUuid(id)) notFound();
   const r = requestOf(await searchParams);
 
   const data = await load(id, r.copy, r.complaint, r.letters);

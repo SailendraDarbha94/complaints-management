@@ -276,6 +276,17 @@ export class RespondentService {
           'respondent nothing can ever be done about.',
       );
     }
+    // For the same reason, once the committee has decided: no notice can go out from there.
+    // (A case ready for the committee can still take one - see ISSUE_RESPONDENT_NOTICE - so
+    // a dentist named after the others have all answered is served, and the case waits
+    // for them again.)
+    if (caseRow.rows[0].state === 'awaiting_order_despatch') {
+      throw new ConflictError(
+        'The committee has already decided this case, so no notice could be sent to a dentist ' +
+          'named on it now. If another dentist must answer, close and reopen the case first, ' +
+          'or open a new case for them.',
+      );
+    }
 
     const role: PartyRole = input.isEstablishment
       ? 'respondent_establishment'

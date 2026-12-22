@@ -363,6 +363,13 @@ export class CaseLifecycleService {
         patch.closedAt = occurredAt;
         patch.closureReason = this.closureReasonFor(input);
         patch.closureNote = input.reason ?? null;
+        // A closed case is not on hold: closing ends that too. Left set, a case closed while
+        // held came back on reopening still flagged as held - off Follow-ups, the Dashboard
+        // and the morning email, its "no next step" seen by nobody - and Resume cannot be
+        // pressed on a closed case to clear it first. The hold stays in the history.
+        patch.onHold = false;
+        patch.holdReason = null;
+        patch.heldSince = null;
       }
       if (current.state === 'closed' && target !== 'closed') {
         patch.closedAt = null;
@@ -463,6 +470,16 @@ export class CaseLifecycleService {
             exParteEligible: seqNo >= ctx.config.respondents.noticesBeforeExParte,
           })
           .where(eq(caseRespondent.id, respondentId));
+        // Writing to them again is the answer to "decide whether to proceed ex parte": the
+        // officer chose to keep waiting. Left live, the old proposal sat at the top of
+        // Follow-ups beside the new chase, and was reused, worded from the first ladder,
+        // when the new one ran out.
+        await this.followups.closeForRespondent(tx, ctx, {
+          caseRespondentId: respondentId,
+          stages: ['propose_ex_parte'],
+          outcome: 'superseded',
+          note: 'A further notice was sent',
+        });
         break;
       }
 

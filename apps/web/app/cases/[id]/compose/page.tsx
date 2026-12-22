@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
+import { isUuid } from '@/lib/history-copy-request';
 import { LETTER_STEP, letterCanBeRecorded, type CorrespondenceKind } from '@ksdc/contracts';
 import { officerOnly } from '@/app/components/officer-only';
 import { PendingLink } from '@/app/components/pending-link';
@@ -19,6 +20,8 @@ export default async function ComposePage({ params }: { params: Promise<{ id: st
   const gate = await officerOnly();
   if (gate.notice) return gate.notice;
   const { id } = await params;
+  // A cut-short or mistyped link: "not found", not the database refusing the id.
+  if (!isUuid(id)) notFound();
 
   let data, templates;
   try {

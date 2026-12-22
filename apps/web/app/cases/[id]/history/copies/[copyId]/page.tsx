@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { isUuid } from '@/lib/history-copy-request';
+import { redirect, notFound } from 'next/navigation';
 import { cache } from 'react';
 import {
   HISTORY_FORMAT,
@@ -37,6 +38,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const gate = await officerOnly();
   if (gate.notice) return {};
   const { id, copyId } = await params;
+  if (!isUuid(id) || !isUuid(copyId)) notFound();
   const data = await load(id, copyId);
   return { title: data instanceof ApiError ? 'Issued copy' : data.copyNo };
 }
@@ -59,6 +61,7 @@ export default async function IssuedCopyPage({ params }: { params: Promise<{ id:
   const gate = await officerOnly();
   if (gate.notice) return gate.notice;
   const { id, copyId } = await params;
+  if (!isUuid(id) || !isUuid(copyId)) notFound();
 
   const data = await load(id, copyId);
   if (data instanceof ApiError && isUnauthorized(data)) redirect('/signin');
