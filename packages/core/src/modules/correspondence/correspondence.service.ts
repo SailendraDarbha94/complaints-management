@@ -1,8 +1,15 @@
 import { Logger } from '../../common/logger.js';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
-import type { CaseEvent, CorrespondenceKind, DateSource, ServiceMode } from '@ksdc/contracts';
-import { fieldsFor, NOTICE_LETTER_KINDS, renderTemplate, subjectWithReference, validateTemplate } from '@ksdc/contracts';
+import type { CaseEvent, CaseState, CorrespondenceKind, DateSource, ServiceMode } from '@ksdc/contracts';
+import {
+  fieldsFor,
+  isTransitionAllowed,
+  LETTER_STEP,
+  renderTemplate,
+  subjectWithReference,
+  validateTemplate,
+} from '@ksdc/contracts';
 import { KSDC_TEMPLATES } from '@ksdc/config';
 import type { EngineContext } from '../followups/followup.service.js';
 import { FollowupService } from '../followups/followup.service.js';
@@ -46,13 +53,31 @@ export interface DraftResult {
  * Exported for the mail tray, which records a letter as sent from a copy of it that reached
  * the intake mailbox, and must say beforehand what recording it will do to the case.
  */
-export const EVENT_FOR_KIND: Partial<Record<CorrespondenceKind, CaseEvent>> = {
-  request_docs: 'REQUEST_DOCUMENTS',
-  // respondent_explanation_sought, respondent_reminder, respondent_final_notice and
-  // ethics_explanation: one list, shared with the composer, which asks how they went.
-  ...Object.fromEntries(NOTICE_LETTER_KINDS.map((k) => [k, 'ISSUE_RESPONDENT_NOTICE' as const])),
-  expert_referral_letter: 'REFER_TO_EXPERT',
-};
+export const EVENT_FOR_KIND: Readonly<Partial<Record<CorrespondenceKind, CaseEvent>>> = LETTER_STEP;
+
+/**
+ * Why a letter cannot be recorded as sent on a case at `state`, for the officer. Names the
+ * earlier step when there is one to take; a case that has moved past the letter's step is
+ * told so.
+ */
+export function notAtThisLettersStep(event: CaseEvent, state: CaseState): string {
+  const kept = 'Nothing has been saved: the letter is still a draft.';
+  if (event === 'ISSUE_RESPONDENT_NOTICE' && state === 'intake_received') {
+    return (
+      'A notice to the dentist can be recorded once the case is under scrutiny. If the papers ' +
+      'are complete, press \u201cMark documents complete\u201d on the case page first, then ' +
+      `record this letter. ${kept}`
+    );
+  }
+  if (event === 'ISSUE_RESPONDENT_NOTICE' && state === 'awaiting_complainant_documents') {
+    return (
+      'A notice to the dentist can be recorded once the complainant\u2019s documents are in. ' +
+      'Press \u201cDocuments received\u201d on the case page first, then record this letter. ' +
+      kept
+    );
+  }
+  return `This case is no longer at the step this letter belongs to, so it cannot be recorded as sent. ${kept}`;
+}
 
 export class CorrespondenceService {
   private readonly log = new Logger('correspondence');
@@ -375,6 +400,22 @@ export class CorrespondenceService {
       throw new DomainError(
         'Say how the notice went: by email, registered post, speed post, courier, by hand or WhatsApp.',
       );
+    }
+    // Before sent_at is written, and in words. A letter whose step the case cannot take
+    // yet used to reach apply(), which refused it in its own codes ("A case in
+    // "intake_received" cannot take the event ISSUE_RESPONDENT_NOTICE") and rolled the
+    // whole confirmation back. The letter page no longer offers such a letter
+    // (letterCanBeRecorded), but a draft written earlier, or a page left open while the
+    // case moved, can still get here.
+    if (event && letter.case_file_id) {
+      const at = await tx.execute<{ state: CaseState }>(sql`
+        SELECT state::text AS state FROM case_file
+        WHERE council_id = ${ctx.councilId}::uuid AND id = ${letter.case_file_id}::uuid
+      `);
+      const state = at.rows[0]?.state;
+      if (state && !isTransitionAllowed(state, event, { phase: ctx.config.buildPhase })) {
+        throw new DomainError(notAtThisLettersStep(event, state));
+      }
     }
 
     const dateSource: DateSource = args.dateSource ?? 'recorded';

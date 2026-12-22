@@ -11,7 +11,14 @@ import type {
   ServiceMode,
   WaitingOn,
 } from '@ksdc/contracts';
-import { availableEvents, formatDay, resolveTarget, transitionFor, waitingOnFor } from '@ksdc/contracts';
+import {
+  availableEvents,
+  formatDay,
+  resolveTarget,
+  respondentRefusal,
+  transitionFor,
+  waitingOnFor,
+} from '@ksdc/contracts';
 import type { EngineContext, FollowupService } from '../followups/followup.service.js';
 import { ConflictError, DomainError, NotFoundError } from '../../common/domain-error.js';
 import { CaseCancelledError } from './case-guard.js';
@@ -174,6 +181,15 @@ export class CaseLifecycleService {
     if (rule.requiresReason && !input.reason?.trim()) {
       throw new DomainError(`${input.event} requires a reason. It becomes part of the record.`);
     }
+    // Hold is a flag beside the state, so the table cannot refuse these by state. A second
+    // "Put on hold" overwrote the first one's reason and date; a "Resume" on a case never
+    // held wrote "hold lifted" into its history.
+    if (input.event === 'PUT_ON_HOLD' && current.onHold) {
+      throw new DomainError('This case is already on hold. Resume it first if the reason has changed.');
+    }
+    if (input.event === 'RESUME' && !current.onHold) {
+      throw new DomainError('This case is not on hold, so there is nothing to resume.');
+    }
     // ISSUE_RESPONDENT_NOTICE is scoped to the CASE, because issuing a notice moves the
     // whole case to awaiting_respondent_reply. But a notice is still served on a person,
     // and applyRespondentEffects silently returns when there is nobody to serve it on - so
@@ -202,6 +218,17 @@ export class CaseLifecycleService {
     }
 
     // ── Hold toggle ─────────────────────────────────────────────────────────
+    // The reminders were paused for the hold (the nightly job does not escalate a held
+    // case), so each one falls due later by the days it spent held - what "deadlines are
+    // suspended" promised and nothing used to do. Otherwise a case resumed after two months
+    // came back with every reminder two months late at once.
+    if (input.event === 'RESUME') {
+      await this.followups.shiftForHold(tx, ctx, {
+        caseFileId: input.caseFileId,
+        heldSince: current.heldSince ?? occurredAt,
+        resumedAt: occurredAt,
+      });
+    }
     if (rule.scope === 'hold') {
       await tx
         .update(caseFile)
@@ -232,6 +259,12 @@ export class CaseLifecycleService {
     let superseded = await this.followups.supersede(tx, ctx, {
       caseFileId: input.caseFileId,
       stages: rule.supersedes ?? [],
+      // A step about one dentist retires only that dentist's reminders. Case-wide, declaring
+      // Dr A ex parte also stopped Dr B's "decide: ex parte?" - and Dr B's chase had already
+      // ended when that proposal was raised, so nothing was left waiting on Dr B at all.
+      ...(rule.scope === 'respondent' && input.caseRespondentId
+        ? { caseRespondentId: input.caseRespondentId }
+        : {}),
     });
 
     // Closing stops everything still live, whatever its stage - a dentist's reply chase, an
@@ -388,6 +421,17 @@ export class CaseLifecycleService {
       .where(and(eq(caseRespondent.councilId, ctx.councilId), eq(caseRespondent.id, respondentId)))
       .limit(1);
     if (!respondent) throw new DomainError(`Respondent ${respondentId} not found`);
+    // On this case, and in a position to take this step. The page lists only such dentists
+    // (respondentCanTake); this is the same rule, for a stale page or a direct request.
+    if (respondent.caseFileId !== input.caseFileId) {
+      throw new DomainError('That dentist is not a respondent on this case.');
+    }
+    const named = await tx.execute<{ full_name: string }>(sql`
+      SELECT p.full_name FROM case_party cp JOIN party p ON p.id = cp.party_id
+      WHERE cp.id = ${respondent.casePartyId}::uuid
+    `);
+    const refusal = respondentRefusal(input.event, respondent.noticeState, named.rows[0]?.full_name ?? 'This dentist');
+    if (refusal) throw new DomainError(refusal);
 
     switch (input.event) {
       case 'ISSUE_RESPONDENT_NOTICE': {
@@ -817,8 +861,8 @@ export class CaseLifecycleService {
   }
 
   /** Drives every button on every client, so no UI re-implements a guard. */
-  availableFor(state: CaseState, ctx: EngineContext) {
-    return availableEvents(state, { phase: ctx.config.buildPhase }).map((t) => ({
+  availableFor(state: CaseState, ctx: EngineContext, onHold?: boolean) {
+    return availableEvents(state, { phase: ctx.config.buildPhase, ...(onHold === undefined ? {} : { onHold }) }).map((t) => ({
       event: t.event,
       to: t.to,
       scope: t.scope,

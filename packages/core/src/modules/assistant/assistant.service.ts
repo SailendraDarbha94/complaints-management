@@ -1199,8 +1199,8 @@ export class AssistantService implements MailAssistantHook {
    * Accept "a copy of a Council letter": file it on the case as the copy it is.
    *
    * Through MailIntakeService.fileCouncilCopy - the register's own path for a copy - and
-   * never fileOnCase's ordinary branch, which would record it as a letter RECEIVED and
-   * close the case's reminders as though somebody had answered. asCouncilCopy, because the
+   * never fileOnCase's ordinary branch, which would record it as a letter RECEIVED, as
+   * though somebody had written to us. asCouncilCopy, because the
    * assistant may have recognised a copy the register's own check could not see (a forward
    * whose To line it could not read, say); the register then files it as a copy on the
    * officer's word, given by pressing Accept.
@@ -1290,8 +1290,9 @@ export class AssistantService implements MailAssistantHook {
    *   unsure               agrees with nothing and disagrees with nothing: null
    *
    * The two filings are told apart because they are two different answers: "this is
-   * their reply" closes reminders, "this is our own letter" never does. A follow_up for a
-   * message the officer filed as a copy is the very mistake the fifth answer exists for.
+   * their reply" files a letter received, "this is our own letter" files a copy of one we
+   * sent. A follow_up for a message the officer filed as a copy is the very mistake the
+   * fifth answer exists for.
    *
    * Called inside a savepoint of the officer's transaction (see MailIntakeService), so a
    * failure here never costs the officer their action.

@@ -63,6 +63,8 @@ export interface QueueItem {
   caseState: string | null;
   caseKind: string | null;
   caseHasEmail: boolean;
+  /** The day of the latest email received on the case since it began waiting at this step. */
+  emailSinceWaiting: string | null;
   caseQuietDays: number | null;
   partyName: string | null;
   partyMobile: string | null;

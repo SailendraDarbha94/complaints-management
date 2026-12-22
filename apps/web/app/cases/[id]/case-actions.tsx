@@ -1,7 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { DATE_SOURCES, SERVICE_MODES, type DateSource } from '@ksdc/contracts';
+import {
+  DATE_SOURCES,
+  SERVICE_MODES,
+  respondentCanTake,
+  type CaseEvent,
+  type DateSource,
+  type NoticeState,
+} from '@ksdc/contracts';
 import { BusyButton } from '@/app/components/busy-button';
 import { useAction } from '@/app/components/use-action';
 import { caseEventRequestBody, noteTooLong } from '@/lib/case-event-request';
@@ -24,6 +31,31 @@ interface EventOption {
   requiresReason: boolean;
   description: string;
 }
+
+interface RespondentOption {
+  id: string;
+  name: string;
+  /** Where this dentist stands: which of their steps can be recorded depends on it. */
+  noticeState: string;
+}
+
+/**
+ * The dentists a step can be recorded against (respondentCanTake, the rule the service
+ * applies too). Every dentist used to be listed, the first already chosen, so a reply was
+ * easily recorded against the dentist who had replied last week.
+ */
+export function dentistsFor(event: string, respondents: readonly RespondentOption[]): RespondentOption[] {
+  return respondents.filter((r) => respondentCanTake(event as CaseEvent, r.noticeState as NoticeState));
+}
+
+/** What to say when no dentist on the case can take the step. */
+const NOBODY_FOR: Record<string, string> = {
+  ISSUE_RESPONDENT_NOTICE:
+    'Every dentist on this case has been dropped or declared ex parte, so there is nobody to send a notice to.',
+  RECORD_RESPONDENT_REPLY: 'No dentist on this case is waiting to reply: every reply is recorded, or they are no longer respondents.',
+  DECLARE_RESPONDENT_EX_PARTE: 'No dentist on this case is waiting for a reply, so nobody can be declared ex parte.',
+  DROP_RESPONDENT: 'Every dentist on this case has already been dropped.',
+};
 
 const CLOSURE_REASONS = [
   ['withdrawn', 'Withdrawn by the complainant'],
@@ -72,12 +104,14 @@ export function CaseActions({
   caseId: string;
   apiUrl: string;
   events: EventOption[];
-  respondents: Array<{ id: string; name: string }>;
+  respondents: RespondentOption[];
 }) {
   const [open, setOpen] = useState<EventOption | null>(null);
   const [reason, setReason] = useState('');
   const [closureReason, setClosureReason] = useState<string>('withdrawn');
-  const [respondentId, setRespondentId] = useState<string>(respondents[0]?.id ?? '');
+  // Chosen when the form opens: the one dentist who can take the step, or nobody - so with
+  // two or more the officer picks, rather than the first name standing in for a choice.
+  const [respondentId, setRespondentId] = useState<string>('');
   // When the step happened, and how the officer knows. Today is the usual answer, so it is
   // the default; it is asked because a step typed in from the paper register, or a week
   // late, would otherwise carry the day the button was pressed, and the case history
@@ -101,7 +135,8 @@ export function CaseActions({
     setOpen(option);
     setReason('');
     action.setError(null);
-    setRespondentId(respondents[0]?.id ?? '');
+    const candidates = dentistsFor(option.event, respondents);
+    setRespondentId(candidates.length === 1 ? candidates[0]!.id : '');
     setHappenedOn(dayInputValue(null));
     setDateSource('recorded');
     setSentOn(dayInputValue(null));
@@ -158,6 +193,7 @@ export function CaseActions({
   }
 
   const needsRespondent = open?.scope === 'respondent' || open?.event === 'ISSUE_RESPONDENT_NOTICE';
+  const candidates = open && needsRespondent ? dentistsFor(open.event, respondents) : [];
   const optionalNote = open && !open.requiresReason ? OPTIONAL_NOTE[open.event] : undefined;
 
   // No maxlength on the boxes: a browser cuts pasted text at it without a word, and the cut
@@ -219,11 +255,14 @@ export function CaseActions({
                   No respondent has been named on this case yet, so there is nobody to
                   send a notice to.
                 </p>
+              ) : candidates.length === 0 ? (
+                <p className="form-error">{NOBODY_FOR[open.event] ?? 'No dentist on this case can take this step.'}</p>
               ) : (
                 <label>
                   Which dentist
                   <select
                     value={respondentId}
+                    required
                     onChange={(ev) => setRespondentId(ev.target.value)}
                     // The body was built at the click. Another dentist picked, or a reason
                     // corrected, while it is in flight would be dropped, and the form would
@@ -231,7 +270,12 @@ export function CaseActions({
                     // with the buttons.
                     disabled={action.pending}
                   >
-                    {respondents.map((r) => (
+                    {candidates.length > 1 && (
+                      <option value="" disabled>
+                        Choose the dentist
+                      </option>
+                    )}
+                    {candidates.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.name}
                       </option>
@@ -372,7 +416,7 @@ export function CaseActions({
                 type="submit"
                 busy={action.pending}
                 busyLabel="Recording…"
-                disabled={needsRespondent && respondents.length === 0}
+                disabled={needsRespondent && (candidates.length === 0 || !respondentId)}
               >
                 {`Record: ${open.label}`}
               </BusyButton>

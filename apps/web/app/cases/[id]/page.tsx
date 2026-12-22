@@ -290,7 +290,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               caseId={c.id}
               apiUrl={PUBLIC_API_URL}
               events={data.availableEvents.map((e) => ({ ...e, label: label(EVENT_LABEL, e.event) }))}
-              respondents={data.respondents.map((r) => ({ id: r.id, name: r.full_name }))}
+              respondents={data.respondents.map((r) => ({ id: r.id, name: r.full_name, noticeState: r.notice_state }))}
             />
           )}
 

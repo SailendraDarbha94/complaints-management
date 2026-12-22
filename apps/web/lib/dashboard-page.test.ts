@@ -59,6 +59,7 @@ function item(n: number, over: Partial<QueueItem> = {}): QueueItem {
     caseState: null,
     caseKind: null,
     caseHasEmail: false,
+    emailSinceWaiting: null,
     caseQuietDays: null,
     partyName: `Test Respondent ${n}`,
     partyMobile: null,

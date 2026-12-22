@@ -9,7 +9,7 @@ import { CorrespondenceService } from '../correspondence/correspondence.service.
 import { DocumentsService } from '../documents/documents.service.js';
 import { FollowupService, type EngineContext } from '../followups/followup.service.js';
 import { LocalStorage } from '../documents/storage.js';
-import { seedCouncilAndOfficer } from '../../test-support/fixtures.js';
+import { makeRespondent, seedCouncilAndOfficer } from '../../test-support/fixtures.js';
 import { MailIntakeService } from './mail-intake.service.js';
 import { councilForMailbox, givesUp } from './sweep.js';
 import { parseMessage } from './parse.js';
@@ -324,7 +324,7 @@ describe('a reply that quotes a case number', () => {
     });
   });
 
-  it('satisfies the reminder the case was waiting on', async () => {
+  it('ends no reminder: the officer records what came, which ends the right one', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const opened = await intake.create(tx, ctx, {
         summary: 'Crown came off',
@@ -333,20 +333,48 @@ describe('a reply that quotes a case number', () => {
       });
       await lifecycle.apply(tx, ctx, { caseFileId: opened.caseFileId, event: 'REQUEST_DOCUMENTS' });
 
-      const before = await followups.liveForCase(tx, ctx, opened.caseFileId);
-      expect(before.some((f) => f.stage === 'await_patient_docs')).toBe(true);
-
-      // No officer involved: the subject quotes the case number, so it files itself - and
-      // filing itself has to clear the chase too, or Today keeps asking for a document
-      // that is already on the file.
+      // It files itself - the subject quotes the case number - but filing used to end every
+      // reminder on the case waiting for a reply, whoever had written: a complainant's
+      // "any update?" ended a dentist's chase. Now the reminder stays until the officer
+      // records the documents, and Follow-ups says an email has come (emailSinceWaiting).
       const out = await ingest(
         tx,
         await forward('Here are the bills.', `Re: Documents [${opened.caseNumber}]`),
       );
       expect(out.autoFiledTo).toBe(opened.caseFileId);
-
       const after = await followups.liveForCase(tx, ctx, opened.caseFileId);
-      expect(after.some((f) => f.stage === 'await_patient_docs')).toBe(false);
+      expect(after.some((f) => f.stage === 'await_patient_docs')).toBe(true);
+
+      await lifecycle.apply(tx, ctx, { caseFileId: opened.caseFileId, event: 'DOCUMENTS_RECEIVED' });
+      const done = await followups.liveForCase(tx, ctx, opened.caseFileId);
+      expect(done.some((f) => f.stage === 'await_patient_docs')).toBe(false);
+    });
+  });
+
+  it("does not end a dentist's chase when someone else writes in", async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const opened = await intake.create(tx, ctx, {
+        summary: 'Crown came off',
+        receivedAt: new Date('2026-09-01T04:00:00Z'),
+        complainant: { fullName: 'K D', email: 'kd@example.in' },
+      });
+      await lifecycle.apply(tx, ctx, { caseFileId: opened.caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL' });
+      const dentist = await makeRespondent(tx, { councilId, caseFileId: opened.caseFileId, name: 'Dr Still Owing' });
+      await lifecycle.apply(tx, ctx, {
+        caseFileId: opened.caseFileId,
+        event: 'ISSUE_RESPONDENT_NOTICE',
+        caseRespondentId: dentist.caseRespondentId,
+        notice: { serviceMode: 'email', sentAt: new Date('2026-09-05T05:00:00Z') },
+      });
+
+      // The complainant asks for news, quoting the case number.
+      const out = await ingest(tx, await forward('Any update on my complaint?', `Re: [${opened.caseNumber}]`));
+      expect(out.autoFiledTo).toBe(opened.caseFileId);
+
+      const live = await followups.liveForCase(tx, ctx, opened.caseFileId);
+      expect(live.filter((f) => f.stage === 'await_respondent_explanation').map((f) => f.caseRespondentId)).toEqual([
+        dentist.caseRespondentId,
+      ]);
     });
   });
 

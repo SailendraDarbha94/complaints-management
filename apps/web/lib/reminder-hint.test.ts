@@ -41,10 +41,21 @@ describe('reminderHint', () => {
     expect(reminderHint('propose_closure', 'awaiting_complainant_documents', events())).toBeNull();
   });
 
-  it('does not send an ethics notice to a documents letter its composer does not offer', () => {
-    const hint = reminderHint('ad_hoc', 'intake_received', events('REQUEST_DOCUMENTS'), 'ethics_notice');
-    expect(hint).toBe('Once the request has gone, press “Request documents” below. That ends this reminder.');
-    expect(hint).not.toMatch(/Request for documents|Draft a letter/);
+  it('leads an ethics notice to "Mark documents complete", after which its letter to the dentist can be recorded', () => {
+    // "Request documents" opened a reminder for a complainant an ethics notice does not
+    // have, and the letter to the dentist still could not be recorded from there.
+    const hint = reminderHint(
+      'ad_hoc',
+      'intake_received',
+      events('REQUEST_DOCUMENTS', 'MARK_COMPLETE_ON_ARRIVAL'),
+      'ethics_notice',
+    );
+    expect(hint).toBe(
+      'When you have what you need to write to the dentist, press “Mark documents complete” below. That ' +
+        'ends this reminder, and the letter to the dentist can then be drafted and recorded.',
+    );
+    expect(hint).not.toMatch(/Request documents|Request for documents/);
+    expect(reminderHint('ad_hoc', 'intake_received', events('REQUEST_DOCUMENTS'), 'ethics_notice')).toBeNull();
   });
 
   it('says nothing about an officer task on a case that has moved on', () => {
@@ -58,8 +69,8 @@ describe('reminderHint', () => {
     expect(
       reminderHint('await_respondent_explanation', 'awaiting_respondent_reply', events('RECORD_RESPONDENT_REPLY')),
     ).toBe(
-      'When the dentist replies, add their email to this case from Inward mail, or press “Record a reply” ' +
-        'below. Either ends this reminder.',
+      'When the dentist replies, press “Record a reply” below and choose them. That ends this reminder. ' +
+        'Adding their email from Inward mail keeps it on the case but does not record the reply.',
     );
     expect(reminderHint('await_order_despatch', 'awaiting_order_despatch', events('DESPATCH_ORDER'))).toBe(
       'Once the decision letters have gone, press “Dispatch the order” below. That ends this reminder.',
@@ -98,7 +109,24 @@ describe('waitingLine', () => {
 
   it('does not speak of a complainant on an ethics notice', () => {
     expect(line({ caseKind: 'ethics_notice' })).toBe(
-      'Email filed. Next: request the documents, or mark them complete if everything came.',
+      'Email filed. Next: mark the papers complete, then send the dentist the letter.',
+    );
+  });
+
+  it('says when an email came on a case waiting for a reply, and which button records it', () => {
+    // Filing an email ends no reminder: a row waiting for a reply says one may have come.
+    const came = (stage: string) => line({ stage, caseState: 'under_scrutiny', emailSinceWaiting: '2026-12-18' });
+    expect(came('await_respondent_explanation')).toBe(
+      'An email came on 18 Dec 2026. If it is this dentist’s reply, press “Record a reply” on the case.',
+    );
+    expect(came('await_patient_docs')).toBe(
+      'An email came on 18 Dec 2026. If the documents came with it, press “Documents received” on the case.',
+    );
+    expect(came('propose_ex_parte')).toMatch(/^No reply from the dentist is recorded\. An email came on 18 Dec 2026\. If it is their reply, press “Record a reply”/);
+    expect(came('propose_closure')).toMatch(/An email came on 18 Dec 2026\. If the documents came, press “Documents received”/);
+    // Without one, the plain line.
+    expect(line({ stage: 'await_respondent_explanation', caseState: 'under_scrutiny', emailSinceWaiting: null })).toBe(
+      'Waiting for the dentist’s reply. Clears when you press “Record a reply” on the case.',
     );
   });
 

@@ -1,4 +1,4 @@
-import { DECISION_STAGES, type FollowupStage } from '@ksdc/contracts';
+import { DECISION_STAGES, formatDay, type FollowupStage } from '@ksdc/contracts';
 import { EVENT_LABEL, LETTER_LABEL } from './labels';
 
 /**
@@ -31,9 +31,18 @@ export function reminderHint(
       // case that has moved on it is the officer's own task, with nothing to point at.
       if (caseState !== 'intake_received') return null;
       const parts: string[] = [];
-      if (has('REQUEST_DOCUMENTS') && caseKind === 'ethics_notice') {
-        parts.push(`Once the request has gone, press ${button('REQUEST_DOCUMENTS')} below.`);
-      } else if (has('REQUEST_DOCUMENTS')) {
+      if (caseKind === 'ethics_notice') {
+        // An ethics notice has no complainant to ask for documents, and its letter to the
+        // dentist is a notice, which the case can record only once it is under scrutiny.
+        // Pointing at "Request documents" led the officer to a reminder for a complainant
+        // the case does not have, and still left the letter unrecordable.
+        if (!has('MARK_COMPLETE_ON_ARRIVAL')) return null;
+        return (
+          `When you have what you need to write to the dentist, press ${button('MARK_COMPLETE_ON_ARRIVAL')} ` +
+          'below. That ends this reminder, and the letter to the dentist can then be drafted and recorded.'
+        );
+      }
+      if (has('REQUEST_DOCUMENTS')) {
         parts.push(
           `Draft a letter below, choose “${LETTER_LABEL.request_docs ?? 'Request for documents'}”, ` +
             `and press “I have sent this” once it has gone - or press ${button('REQUEST_DOCUMENTS')} ` +
@@ -51,10 +60,13 @@ export function reminderHint(
         ? `When the documents arrive, press ${button('DOCUMENTS_RECEIVED')} below. That ends this reminder.`
         : null;
     case 'await_respondent_explanation':
-      // Filing a reply from the tray ends it too (ANSWERED_BY_A_REPLY in mail-intake.service.ts).
+      // Only the recorded reply ends it. Filing their email from Inward mail puts it on the
+      // case and ends nothing (mail-intake.service.ts attachToCase): an email on the case
+      // may be the complainant's, or another dentist's.
       return has('RECORD_RESPONDENT_REPLY')
-        ? 'When the dentist replies, add their email to this case from Inward mail, or press ' +
-            `${button('RECORD_RESPONDENT_REPLY')} below. Either ends this reminder.`
+        ? `When the dentist replies, press ${button('RECORD_RESPONDENT_REPLY')} below and choose them. ` +
+            'That ends this reminder. Adding their email from Inward mail keeps it on the case but does ' +
+            'not record the reply.'
         : null;
     case 'await_order_despatch':
       return has('DESPATCH_ORDER')
@@ -93,27 +105,42 @@ export function waitingLine(item: {
   caseState: string | null;
   caseKind: string | null;
   caseHasEmail: boolean;
+  /** The latest email received on the case since it began waiting at this step, if any. */
+  emailSinceWaiting?: string | null;
 }): string | null {
+  // Filing an email ends no reminder - only the recorded reply or documents do - so a row
+  // waiting for one says when an email did come, and which button records it.
+  const came = item.emailSinceWaiting ? `An email came on ${formatDay(item.emailSinceWaiting)}. ` : null;
   switch (item.stage) {
     case 'ad_hoc': {
       // As in reminderHint: only the task every new case starts with.
       if (item.caseState !== 'intake_received') return null;
       const next =
         item.caseKind === 'ethics_notice'
-          ? 'Next: request the documents, or mark them complete if everything came.'
+          ? 'Next: mark the papers complete, then send the dentist the letter.'
           : 'Next: ask the complainant for documents, or mark them complete if everything came.';
       return item.caseHasEmail ? `Email filed. ${next}` : next;
     }
     case 'await_patient_docs':
-      return 'Waiting for the complainant’s documents. Clears when you record that they came.';
+      return came
+        ? `${came}If the documents came with it, press “Documents received” on the case.`
+        : 'Waiting for the complainant’s documents. Clears when you press “Documents received” on the case.';
     case 'await_respondent_explanation':
-      return 'Waiting for the dentist’s reply. Clears when you add their reply to the case.';
+      return came
+        ? `${came}If it is this dentist’s reply, press “Record a reply” on the case.`
+        : 'Waiting for the dentist’s reply. Clears when you press “Record a reply” on the case.';
     case 'await_order_despatch':
       return 'Next: send the decision letters, then record that they went.';
     case 'propose_ex_parte':
-      return 'No reply from the dentist is recorded. Decide: go ahead without it, or keep waiting.';
+      return came
+        ? `No reply from the dentist is recorded. ${came}If it is their reply, press “Record a reply” on the ` +
+            'case; otherwise decide: go ahead without it, or keep waiting.'
+        : 'No reply from the dentist is recorded. Decide: go ahead without it, or keep waiting.';
     case 'propose_closure':
-      return 'No reply from the complainant is recorded. Decide: close the case, or keep waiting.';
+      return came
+        ? `No reply from the complainant is recorded. ${came}If the documents came, press “Documents ` +
+            'received” on the case; otherwise decide: close the case, or keep waiting.'
+        : 'No reply from the complainant is recorded. Decide: close the case, or keep waiting.';
     case 'no_next_step':
       return 'Next: open the case and take its next step, or draft a letter.';
     default:

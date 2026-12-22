@@ -326,6 +326,42 @@ describe('per-respondent follow-ups', () => {
       expect(live.filter((f) => f.stage === 'await_respondent_explanation')).toHaveLength(1);
     });
   });
+
+  it("declaring one dentist ex parte leaves the other dentist's proposal standing", async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx, 'Chain clinic, two proposals');
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL' });
+      const a = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr A. Ex' });
+      const b = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr B. Ex' });
+      for (const r of [a, b]) {
+        await lifecycle.apply(tx, ctx, {
+          caseFileId,
+          event: 'ISSUE_RESPONDENT_NOTICE',
+          caseRespondentId: r.caseRespondentId,
+          notice: { serviceMode: 'email', sentAt: new Date() },
+        });
+        // As the nightly job raises it when a dentist's ladder runs out.
+        await followups.open(tx, ctx, {
+          stage: 'propose_ex_parte',
+          caseFileId,
+          caseRespondentId: r.caseRespondentId,
+          waitingOnKind: 'council_officer',
+        });
+      }
+
+      await lifecycle.apply(tx, ctx, {
+        caseFileId,
+        event: 'DECLARE_RESPONDENT_EX_PARTE',
+        caseRespondentId: a.caseRespondentId,
+        reason: 'Three notices served, no reply',
+      });
+
+      const proposals = (await followups.liveForCase(tx, ctx, caseFileId)).filter(
+        (f) => f.stage === 'propose_ex_parte',
+      );
+      expect(proposals.map((f) => f.caseRespondentId)).toEqual([b.caseRespondentId]);
+    });
+  });
 });
 
 describe('the guards', () => {
@@ -362,6 +398,75 @@ describe('the guards', () => {
       `);
       expect(counts.rows[0]!.notices).toBe(0);
       expect(counts.rows[0]!.milestones).toBe(0);
+    });
+  });
+
+  it('refuses a step for a dentist it does not fit, and says why', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx, 'Two dentists, one already replied');
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL' });
+      const a = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr Replied' });
+      const b = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr Waiting' });
+      // A third still awaited, so the case stays waiting on its dentists throughout.
+      const c = await makeRespondent(tx, { councilId, caseFileId, name: 'Dr Third' });
+      for (const r of [a, b, c]) {
+        await lifecycle.apply(tx, ctx, {
+          caseFileId,
+          event: 'ISSUE_RESPONDENT_NOTICE',
+          caseRespondentId: r.caseRespondentId,
+          notice: { serviceMode: 'email', sentAt: new Date() },
+        });
+      }
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'RECORD_RESPONDENT_REPLY', caseRespondentId: a.caseRespondentId });
+
+      // A second reply against the dentist who has replied - the slip the old list invited.
+      await expect(
+        lifecycle.apply(tx, ctx, { caseFileId, event: 'RECORD_RESPONDENT_REPLY', caseRespondentId: a.caseRespondentId }),
+      ).rejects.toThrow("A reply can't be recorded for Dr Replied: their reply is already recorded.");
+      // The one still awaited is untouched, and still chased.
+      const chased = (await followups.liveForCase(tx, ctx, caseFileId))
+        .filter((f) => f.stage === 'await_respondent_explanation')
+        .map((f) => f.caseRespondentId);
+      expect(chased).toContain(b.caseRespondentId);
+      expect(chased).not.toContain(a.caseRespondentId);
+
+      // A notice to a dropped dentist would have made them a respondent again.
+      await lifecycle.apply(tx, ctx, {
+        caseFileId,
+        event: 'DROP_RESPONDENT',
+        caseRespondentId: b.caseRespondentId,
+        reason: 'Named in error; did not treat this patient',
+      });
+      await expect(
+        lifecycle.apply(tx, ctx, {
+          caseFileId,
+          event: 'ISSUE_RESPONDENT_NOTICE',
+          caseRespondentId: b.caseRespondentId,
+          notice: { serviceMode: 'email', sentAt: new Date() },
+        }),
+      ).rejects.toThrow(/dropped from this case/);
+      const state = await tx.execute<{ notice_state: string; notice_count: number }>(sql`
+        SELECT notice_state, notice_count FROM case_respondent WHERE id = ${b.caseRespondentId}::uuid`);
+      expect(state.rows[0]).toEqual({ notice_state: 'dropped', notice_count: 1 });
+    });
+  });
+
+  it("refuses a dentist from another case", async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const one = await newComplaint(tx, 'The case the step is on');
+      const two = await newComplaint(tx, 'The case the dentist is on');
+      for (const c of [one, two]) {
+        await lifecycle.apply(tx, ctx, { caseFileId: c.caseFileId, event: 'MARK_COMPLETE_ON_ARRIVAL' });
+      }
+      const elsewhere = await makeRespondent(tx, { councilId, caseFileId: two.caseFileId, name: 'Dr Elsewhere' });
+      await expect(
+        lifecycle.apply(tx, ctx, {
+          caseFileId: one.caseFileId,
+          event: 'ISSUE_RESPONDENT_NOTICE',
+          caseRespondentId: elsewhere.caseRespondentId,
+          notice: { serviceMode: 'email', sentAt: new Date() },
+        }),
+      ).rejects.toThrow('That dentist is not a respondent on this case.');
     });
   });
 
@@ -637,6 +742,51 @@ describe('holds and reopening', () => {
 
       await lifecycle.apply(tx, ctx, { caseFileId, event: 'RESUME' });
       expect((await stateOf(tx, caseFileId)).on_hold).toBe(false);
+    });
+  });
+
+  it('refuses a second hold, and a resume on a case that is not held', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx);
+      await expect(lifecycle.apply(tx, ctx, { caseFileId, event: 'RESUME' })).rejects.toThrow(
+        'This case is not on hold, so there is nothing to resume.',
+      );
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'PUT_ON_HOLD', reason: 'Before the consumer forum' });
+      await expect(
+        lifecycle.apply(tx, ctx, { caseFileId, event: 'PUT_ON_HOLD', reason: 'A different reason' }),
+      ).rejects.toThrow(/already on hold/);
+      const row = await tx.execute<{ hold_reason: string }>(sql`
+        SELECT hold_reason FROM case_file WHERE id = ${caseFileId}::uuid`);
+      expect(row.rows[0]!.hold_reason).toBe('Before the consumer forum');
+
+      // And the buttons follow the flag, so neither refusal is ever offered.
+      const offered = (onHold: boolean) => lifecycle.availableFor('intake_received', ctx, onHold).map((e) => e.event);
+      expect(offered(true)).toContain('RESUME');
+      expect(offered(true)).not.toContain('PUT_ON_HOLD');
+      expect(offered(false)).not.toContain('RESUME');
+    });
+  });
+
+  it("moves each reminder's due date on by the days the case was held", async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { caseFileId } = await newComplaint(tx);
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'REQUEST_DOCUMENTS', occurredAt: RECEIVED });
+      const dueOf = async () =>
+        (
+          await tx.execute<{ due_on: string }>(sql`
+            SELECT due_on::text FROM follow_up
+            WHERE case_file_id = ${caseFileId}::uuid AND stage = 'await_patient_docs' AND status = 'open'`)
+        ).rows[0]!.due_on;
+      const before = await dueOf();
+
+      // Held on 12 September, resumed on 12 October: thirty days on hold.
+      await lifecycle.apply(tx, ctx, {
+        caseFileId, event: 'PUT_ON_HOLD', reason: 'Complainant in hospital', occurredAt: new Date('2026-09-12T06:00:00Z'),
+      });
+      await lifecycle.apply(tx, ctx, { caseFileId, event: 'RESUME', occurredAt: new Date('2026-10-12T06:00:00Z') });
+
+      const after = await dueOf();
+      expect(Date.parse(after) - Date.parse(before)).toBe(30 * 86_400_000);
     });
   });
 

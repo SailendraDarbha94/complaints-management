@@ -13,8 +13,10 @@ import { deliveredAddress, isOwnAddress, type OwnAddresses } from './complainant
  *
  * Before this module the register could not tell such a copy from a reply. Its subject
  * quotes the case number, so it filed itself as a letter RECEIVED from the patient, and
- * filing a received letter closes every reminder the case was waiting on - the Today screen
- * stopped chasing the documents on the strength of the Council's own request for them. A
+ * filing a received letter then closed every reminder the case was waiting on - the Today
+ * screen stopped chasing the documents on the strength of the Council's own request for
+ * them. (Filing a letter received closes no reminder now; it still must not be mistaken
+ * for one, or the register says the patient wrote what the Council sent.) A
  * copy quoting a wrong but valid number went onto the wrong case without a question, and a
  * copy filed by hand did the same damage.
  *
@@ -284,7 +286,7 @@ export function writtenByCouncilTo(
  *     cannot recognise.
  *   - A Council-to-Council internal forward (registrar@ to support@): nobody outside was written to.
  *   - A patient's reply that quotes our letter: its sender, forwarded or not, is the
- *     patient. That is a reply, and it must still close the reminder it answers. Sent to us
+ *     patient. That is a reply, and it must still be filed as a letter received. Sent to us
  *     directly, its envelope sender is the patient (rule 2's last condition); forwarded by
  *     the office, the unwrapper reads the forward's own header block, the first in the
  *     text, whose sender is the patient (forwarded.ts, unwrapInBody).

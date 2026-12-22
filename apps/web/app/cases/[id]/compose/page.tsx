@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
+import { LETTER_STEP, letterCanBeRecorded, type CorrespondenceKind } from '@ksdc/contracts';
 import { officerOnly } from '@/app/components/officer-only';
 import { PendingLink } from '@/app/components/pending-link';
 import { PUBLIC_API_URL, fetchCase, fetchTemplates, isUnauthorized } from '@/lib/api';
@@ -43,6 +44,21 @@ export default async function ComposePage({ params }: { params: Promise<{ id: st
     return true;
   });
 
+  // Of those, only letters whose step the case can record now. A notice to the dentist on a
+  // case still at "Received" was offered, drafted and sent - and then "I have sent this"
+  // was refused, because the case could not take that step yet, and the letter stayed a
+  // draft. The ones held back are named below the composer, with what to do first.
+  const available: ReadonlySet<string> = new Set(data.availableEvents.map((e) => e.event));
+  const offered = relevant.filter((t) => letterCanBeRecorded(t.kind as CorrespondenceKind, available));
+  const heldBack = relevant.filter((t) => !letterCanBeRecorded(t.kind as CorrespondenceKind, available));
+  const heldBackNotice = heldBack.some((t) => LETTER_STEP[t.kind as CorrespondenceKind] === 'ISSUE_RESPONDENT_NOTICE');
+  const firstStep =
+    heldBackNotice && c.state === 'intake_received'
+      ? ' To write to the dentist, press \u201cMark documents complete\u201d on the case first, if the papers are complete.'
+      : heldBackNotice && c.state === 'awaiting_complainant_documents'
+        ? ' To write to the dentist, press \u201cDocuments received\u201d on the case first, once they are in.'
+        : '';
+
   return (
     <main className="shell">
       <nav className="crumbs">
@@ -80,10 +96,11 @@ export default async function ComposePage({ params }: { params: Promise<{ id: st
           </span>
         </div>
       ) : (
+        <>
         <Composer
           caseId={c.id}
           apiUrl={PUBLIC_API_URL}
-          templates={relevant.map((t) => ({
+          templates={offered.map((t) => ({
             kind: t.kind,
             name: label(LETTER_LABEL, t.kind),
             requiresRegistrarSignature: t.requires_registrar_signature,
@@ -92,6 +109,13 @@ export default async function ComposePage({ params }: { params: Promise<{ id: st
             .filter((r) => !r.dropped_at)
             .map((r) => ({ id: r.id, name: r.full_name, noticeCount: r.notice_count }))}
         />
+        {heldBack.length > 0 && (
+          <p className="form-note">
+            Not offered yet, because this case is not at their step:{' '}
+            {heldBack.map((t) => label(LETTER_LABEL, t.kind)).join(', ')}.{firstStep}
+          </p>
+        )}
+        </>
       )}
     </main>
   );

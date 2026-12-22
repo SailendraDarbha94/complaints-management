@@ -62,12 +62,20 @@ export function parseCaseNumber(text: string): ParsedCaseNumber | null {
 /**
  * The Indian financial year containing `date`: 1 April to 31 March.
  * A complaint received on 31 March 2027 belongs to 2026-27; on 1 April 2027, to 2027-28.
+ *
+ * The day is India's, not the server's. Read in the server's own zone, a complaint that
+ * arrived at 00:30 on 1 April in Bengaluru was still 31 March on a server running in UTC,
+ * and took last year's number. India keeps one offset all year (UTC+05:30, no daylight
+ * saving), so it is added by hand rather than through the host's time-zone data.
  */
 export function fiscalYearOf(date: Date): string {
-  const y = date.getFullYear();
-  const startYear = date.getMonth() >= 3 ? y : y - 1; // getMonth() is 0-based; 3 = April
+  const inIndia = new Date(date.getTime() + IST_OFFSET_MS);
+  const y = inIndia.getUTCFullYear();
+  const startYear = inIndia.getUTCMonth() >= 3 ? y : y - 1; // 0-based months; 3 = April
   return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
 }
+
+const IST_OFFSET_MS = 330 * 60_000;
 
 /** Inclusive start and exclusive end of a fiscal year, in the council's local calendar. */
 export function fiscalYearBounds(fiscalYear: string): { start: Date; endExclusive: Date } {

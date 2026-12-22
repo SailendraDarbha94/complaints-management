@@ -124,11 +124,25 @@ export async function withCouncil<T>(
         set_config('app.council_id', ${ctx.councilId}, true),
         set_config('app.user_id',    ${ctx.userId ?? ''}, true),
         set_config('app.request_id', ${ctx.requestId ?? ''}, true),
-        set_config('app.role',       ${ctx.role ?? ''}, true)
+        set_config('app.role',       ${ctx.role ?? ''}, true),
+        set_config('TimeZone',       ${COUNCIL_TIME_ZONE}, true)
     `);
     return fn(tx);
   });
 }
+
+/**
+ * The time zone every council-scoped query reads dates in.
+ *
+ * Postgres turns a moment into a day - `to_char(ts, 'YYYY-MM-DD')`, `ts::date`,
+ * `current_date` - in the SESSION's time zone. Supabase runs in UTC, so the register
+ * printed an email that arrived at 01:30 in Bengaluru as received the day before, and
+ * "Days waiting" turned over at 05:30 in the morning. The tests never saw it: the test
+ * database takes the machine's zone, which is India's. Set here, per transaction, so the
+ * server's zone and a pooled connection's history no longer matter, and production reads
+ * days as the tests do. India keeps one zone, so one constant serves every council.
+ */
+export const COUNCIL_TIME_ZONE = 'Asia/Kolkata';
 
 /**
  * Development guard. Call at the top of a repository method that is about to run a query

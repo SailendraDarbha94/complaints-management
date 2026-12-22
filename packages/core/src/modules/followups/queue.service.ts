@@ -38,6 +38,13 @@ export interface QueueItem {
   caseKind: string | null;
   /** An email is filed on the case: said on the row, because filing it is not the next step. */
   caseHasEmail: boolean;
+  /**
+   * The day of the latest email received on the case since it began waiting at its current
+   * step - null if none. Filing an email ends no reminder (the officer records the reply
+   * or the documents, which does), so a row waiting for a reply says one may have come.
+   * Copies of the Council's own letters are not counted: they are not mail received.
+   */
+  emailSinceWaiting: IsoDate | null;
   /** How long the case itself has been parked, which is not the same as this timer. */
   caseQuietDays: number | null;
   /**
@@ -112,6 +119,7 @@ export class QueueService {
       case_state: string | null;
       case_kind: string | null;
       case_has_email: boolean;
+      email_since_waiting: string | null;
       case_quiet_days: number | null;
       party_name: string | null;
       party_mobile: string | null;
@@ -138,6 +146,13 @@ export class QueueService {
                      WHERE m.council_id = f.council_id
                        AND m.case_file_id = f.case_file_id
                        AND m.status = 'filed') AS case_has_email,
+             (SELECT max(coalesce(m.original_date, m.envelope_date))::date::text
+                FROM mail_message m
+                JOIN correspondence k ON k.id = m.correspondence_id AND k.direction = 'in'
+               WHERE m.council_id = f.council_id
+                 AND m.case_file_id = f.case_file_id
+                 AND m.status = 'filed'
+                 AND coalesce(m.original_date, m.envelope_date) >= c.waiting_since) AS email_since_waiting,
              CASE WHEN c.id IS NULL THEN NULL
                   ELSE (${todayDate}::date - c.waiting_since::date) END AS case_quiet_days,
              p.full_name         AS party_name,
@@ -183,6 +198,7 @@ export class QueueService {
       caseState: r.case_state,
       caseKind: r.case_kind,
       caseHasEmail: r.case_has_email,
+      emailSinceWaiting: r.email_since_waiting,
       caseQuietDays: r.case_quiet_days == null ? null : Number(r.case_quiet_days),
       partyName: r.party_name,
       partyMobile: r.party_mobile,

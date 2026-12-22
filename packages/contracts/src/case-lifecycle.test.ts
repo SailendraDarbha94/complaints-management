@@ -8,7 +8,10 @@ import {
   availableEvents,
   eventsInPhase,
   isTransitionAllowed,
+  letterCanBeRecorded,
   resolveTarget,
+  respondentCanTake,
+  respondentRefusal,
   transitionFor,
   waitingOnFor,
 } from './case-lifecycle.js';
@@ -129,6 +132,79 @@ describe('the transition table', () => {
   });
 });
 
+describe('a case on hold', () => {
+  const events = (onHold?: boolean) =>
+    availableEvents('under_scrutiny', onHold === undefined ? {} : { onHold }).map((t) => t.event);
+
+  it('offers Resume and not Put on hold', () => {
+    expect(events(true)).toContain('RESUME');
+    expect(events(true)).not.toContain('PUT_ON_HOLD');
+  });
+
+  it('offers Put on hold and not Resume when it is not held', () => {
+    expect(events(false)).toContain('PUT_ON_HOLD');
+    expect(events(false)).not.toContain('RESUME');
+  });
+
+  it('offers both when the caller does not say', () => {
+    expect(events()).toEqual(expect.arrayContaining(['PUT_ON_HOLD', 'RESUME']));
+  });
+});
+
+describe("which dentists a dentist's step can be recorded against", () => {
+  it('takes a reply only from one not yet answered', () => {
+    expect(respondentCanTake('RECORD_RESPONDENT_REPLY', 'awaiting_reply')).toBe(true);
+    expect(respondentCanTake('RECORD_RESPONDENT_REPLY', 'not_issued')).toBe(true);
+    for (const done of ['replied', 'ex_parte', 'dropped'] as const) {
+      expect(respondentCanTake('RECORD_RESPONDENT_REPLY', done)).toBe(false);
+    }
+  });
+
+  it('sends no notice to a dentist dropped or declared ex parte, but may write again to one who replied', () => {
+    expect(respondentCanTake('ISSUE_RESPONDENT_NOTICE', 'dropped')).toBe(false);
+    expect(respondentCanTake('ISSUE_RESPONDENT_NOTICE', 'ex_parte')).toBe(false);
+    expect(respondentCanTake('ISSUE_RESPONDENT_NOTICE', 'replied')).toBe(true);
+    expect(respondentCanTake('ISSUE_RESPONDENT_NOTICE', 'not_issued')).toBe(true);
+  });
+
+  it('declares ex parte only a dentist still awaited, and drops a dentist once', () => {
+    expect(respondentCanTake('DECLARE_RESPONDENT_EX_PARTE', 'awaiting_reply')).toBe(true);
+    expect(respondentCanTake('DECLARE_RESPONDENT_EX_PARTE', 'replied')).toBe(false);
+    expect(respondentCanTake('DECLARE_RESPONDENT_EX_PARTE', 'not_issued')).toBe(false);
+    expect(respondentCanTake('DROP_RESPONDENT', 'replied')).toBe(true);
+    expect(respondentCanTake('DROP_RESPONDENT', 'dropped')).toBe(false);
+  });
+
+  it('says why, in words, and names the dentist', () => {
+    expect(respondentRefusal('RECORD_RESPONDENT_REPLY', 'awaiting_reply', 'Dr Test')).toBeNull();
+    expect(respondentRefusal('RECORD_RESPONDENT_REPLY', 'replied', 'Dr Test')).toBe(
+      "A reply can't be recorded for Dr Test: their reply is already recorded. Check that you chose the right dentist.",
+    );
+    expect(respondentRefusal('ISSUE_RESPONDENT_NOTICE', 'dropped', 'Dr Test')).toMatch(/dropped from this case/);
+  });
+});
+
+describe('which letters can be recorded as sent', () => {
+  const at = (state: CaseState) => new Set(availableEvents(state).map((t) => t.event));
+
+  it('holds back a notice to the dentist until the case is under scrutiny', () => {
+    expect(letterCanBeRecorded('ethics_explanation', at('intake_received'))).toBe(false);
+    expect(letterCanBeRecorded('respondent_explanation_sought', at('awaiting_complainant_documents'))).toBe(false);
+    expect(letterCanBeRecorded('ethics_explanation', at('under_scrutiny'))).toBe(true);
+    expect(letterCanBeRecorded('respondent_reminder', at('awaiting_respondent_reply'))).toBe(true);
+  });
+
+  it('offers a request for documents only while the case is at Received', () => {
+    expect(letterCanBeRecorded('request_docs', at('intake_received'))).toBe(true);
+    expect(letterCanBeRecorded('request_docs', at('under_scrutiny'))).toBe(false);
+  });
+
+  it('always offers a letter that moves no step', () => {
+    expect(letterCanBeRecorded('ack_complaint', at('awaiting_order_despatch'))).toBe(true);
+    expect(letterCanBeRecorded('ethics_cease_desist', at('intake_received'))).toBe(true);
+  });
+});
+
 describe('waiting_on', () => {
   it('maps every state, exhaustively', () => {
     for (const s of CASE_STATES) expect(WAITING_ON_BY_STATE[s]).toBeDefined();
@@ -180,6 +256,13 @@ describe('the case number', () => {
     expect(fiscalYearOf(new Date(Date.UTC(2027, 2, 31)))).toBe('2026-27'); // 31 Mar 2027
     expect(fiscalYearOf(new Date(Date.UTC(2027, 3, 1)))).toBe('2027-28'); // 1 Apr 2027
     expect(fiscalYearOf(new Date(Date.UTC(2026, 0, 15)))).toBe('2025-26'); // 15 Jan 2026
+  });
+
+  it("reads the year in India's day, whatever zone the server runs in", () => {
+    // 00:30 on 1 April 2027 in Bengaluru is still 31 March in UTC.
+    expect(fiscalYearOf(new Date('2027-03-31T19:00:00Z'))).toBe('2027-28');
+    // 23:59 on 31 March 2027 in Bengaluru.
+    expect(fiscalYearOf(new Date('2027-03-31T18:29:00Z'))).toBe('2026-27');
   });
 
   it('separates the three series', () => {

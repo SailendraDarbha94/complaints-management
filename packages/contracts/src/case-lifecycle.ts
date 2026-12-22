@@ -2,9 +2,12 @@ import { z } from 'zod';
 import {
   CASE_STATES,
   type CaseState,
+  type CorrespondenceKind,
   type FollowupStage,
   type Milestone,
+  type NoticeState,
   type WaitingOn,
+  NOTICE_LETTER_KINDS,
 } from './enums.js';
 
 /**
@@ -241,8 +244,9 @@ export const TRANSITIONS: readonly TransitionRule[] = [
     phase: 1,
     requiresReason: true,
     description:
-      'Sub judice, a party indisposed, or awaiting an external authority. Suppresses deadlines ' +
-      'and moves the case to its own dashboard bucket. Not a state — a flag with a reason.',
+      'Sub judice, a party indisposed, or awaiting an external authority. Pauses the case’s ' +
+      'reminders and takes it off Follow-ups until it is resumed. Not a state — a flag with ' +
+      'a reason.',
   },
   {
     event: 'RESUME',
@@ -250,7 +254,8 @@ export const TRANSITIONS: readonly TransitionRule[] = [
     to: 'SAME',
     scope: 'hold',
     phase: 1,
-    description: 'Lifts the hold. Follow-up due dates are recomputed from the resume date.',
+    description:
+      'Lifts the hold. Each reminder on the case falls due later by the days the case was on hold.',
   },
   {
     event: 'CLOSE',
@@ -348,6 +353,14 @@ export interface AvailableEventsOptions {
   readonly phase?: BuildPhase;
   /** Include engine-raised events. Defaults to false — these are never buttons. */
   readonly includeSystem?: boolean;
+  /**
+   * Whether the case is on hold, when the caller knows. A held case offers "Resume" and not
+   * "Put on hold"; a case that is not held, the other way round. Hold is a flag beside the
+   * state, so the state alone cannot say which - and offering both let a second "Put on
+   * hold" overwrite the first one's reason and date, and a "Resume" write "hold lifted" on
+   * a case that was never held. Left out, both are offered, as before.
+   */
+  readonly onHold?: boolean;
 }
 
 /**
@@ -363,8 +376,56 @@ export function availableEvents(
     if (t.from === 'CREATE') return false;
     if (t.phase > phase) return false;
     if (t.system && !opts.includeSystem) return false;
+    if (opts.onHold === true && t.event === 'PUT_ON_HOLD') return false;
+    if (opts.onHold === false && t.event === 'RESUME') return false;
     return t.from.includes(current);
   });
+}
+
+/**
+ * Which dentists a dentist's step can be recorded against, by where each one stands.
+ *
+ * The case page listed every dentist on the case for every such step, the first one
+ * already chosen, and the service took whichever came. So a reply typed against the dentist
+ * who had replied last week left the one who had just replied "awaiting reply", still
+ * chased, on the way to an ex parte proposal; and a notice recorded against a dropped
+ * dentist quietly made them a respondent again. The page lists only these, and the service
+ * refuses the rest (with respondentRefusal's words), from this one table.
+ */
+export function respondentCanTake(event: CaseEvent, noticeState: NoticeState): boolean {
+  switch (event) {
+    case 'ISSUE_RESPONDENT_NOTICE':
+      // A further notice to one who replied is a further explanation sought, and allowed.
+      return noticeState !== 'dropped' && noticeState !== 'ex_parte';
+    case 'RECORD_RESPONDENT_REPLY':
+      // Not yet served, too: a dentist may write in before the notice reaches them.
+      return noticeState === 'awaiting_reply' || noticeState === 'not_issued';
+    case 'DECLARE_RESPONDENT_EX_PARTE':
+      return noticeState === 'awaiting_reply';
+    case 'DROP_RESPONDENT':
+      return noticeState !== 'dropped';
+    default:
+      return true;
+  }
+}
+
+/** Why `respondentCanTake` said no, for the officer. Null when it said yes. */
+export function respondentRefusal(event: CaseEvent, noticeState: NoticeState, name: string): string | null {
+  if (respondentCanTake(event, noticeState)) return null;
+  const why: Record<NoticeState, string> = {
+    not_issued: 'no notice to them has been recorded as sent yet',
+    awaiting_reply: 'they have not replied yet',
+    replied: 'their reply is already recorded',
+    ex_parte: 'they have already been declared ex parte',
+    dropped: 'they have been dropped from this case',
+  };
+  const step: Partial<Record<CaseEvent, string>> = {
+    ISSUE_RESPONDENT_NOTICE: `A notice can't be recorded for ${name}`,
+    RECORD_RESPONDENT_REPLY: `A reply can't be recorded for ${name}`,
+    DECLARE_RESPONDENT_EX_PARTE: `${name} can't be declared ex parte`,
+    DROP_RESPONDENT: `${name} can't be dropped`,
+  };
+  return `${step[event] ?? `This step doesn't apply to ${name}`}: ${why[noticeState]}. Check that you chose the right dentist.`;
 }
 
 export function isTransitionAllowed(
@@ -381,4 +442,31 @@ export function isTransitionAllowed(
 /** Events available in a given build phase. Phase 1 is exactly 17 — asserted in tests. */
 export function eventsInPhase(phase: BuildPhase): readonly CaseEvent[] {
   return TRANSITIONS.filter((t) => t.phase <= phase).map((t) => t.event);
+}
+
+/**
+ * The step a letter records when the officer confirms it went ("I have sent this"). A
+ * letter not listed moves no step. Core's EVENT_FOR_KIND is this map; it lives here so
+ * the letter page, a browser component, can ask the same question the service does.
+ */
+export const LETTER_STEP: Readonly<Partial<Record<CorrespondenceKind, CaseEvent>>> = {
+  request_docs: 'REQUEST_DOCUMENTS',
+  // respondent_explanation_sought, respondent_reminder, respondent_final_notice and
+  // ethics_explanation: one list, shared with the composer, which asks how they went.
+  ...Object.fromEntries(NOTICE_LETTER_KINDS.map((k) => [k, 'ISSUE_RESPONDENT_NOTICE' as const])),
+  expert_referral_letter: 'REFER_TO_EXPERT',
+};
+
+/**
+ * Whether a letter of this kind can be recorded as sent on a case that offers `available`.
+ *
+ * The letter page offered every letter for the case's kind, whatever its state, and
+ * "I have sent this" then failed: a notice to the dentist on a case still at "Received"
+ * is a step the case cannot take yet, so the service refused it - in its own codes - and
+ * the letter that had really gone stayed a draft. The page offers only letters this says
+ * yes to, and says which are waiting for a later step.
+ */
+export function letterCanBeRecorded(kind: CorrespondenceKind, available: ReadonlySet<string>): boolean {
+  const step = LETTER_STEP[kind];
+  return step === undefined || available.has(step);
 }

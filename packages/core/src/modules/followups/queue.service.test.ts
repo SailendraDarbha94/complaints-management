@@ -270,6 +270,42 @@ describe('the Today queue', () => {
     });
   });
 
+  it('says when an email came since the case began waiting, leaving out our own copies and older mail', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const c = await intake.create(tx, ctx, {
+        summary: 'Waiting for bills', receivedAt: RECEIVED, complainant: { fullName: 'Sri R. Waiting' },
+      });
+      // Waiting for the documents from 5 August.
+      await lifecycle.apply(tx, ctx, {
+        caseFileId: c.caseFileId, event: 'REQUEST_DOCUMENTS', occurredAt: new Date('2026-08-05T05:30:00Z'),
+      });
+      const file = async (direction: 'in' | 'out', when: string) => {
+        const k = await tx.execute<{ id: string }>(sql`
+          INSERT INTO correspondence (council_id, case_file_id, kind, direction, subject, body)
+          VALUES (${councilId}::uuid, ${c.caseFileId}::uuid, ${direction === 'in' ? 'inbound' : 'request_docs'}::correspondence_kind,
+                  ${direction}::contact_direction, 'Subject', 'Body')
+          RETURNING id`);
+        await tx.execute(sql`
+          INSERT INTO mail_message (council_id, raw_sha256, mailbox, envelope_from, envelope_date, subject,
+                                    status, case_file_id, filed_at, correspondence_id)
+          VALUES (${councilId}::uuid, md5(random()::text), 'INBOX', 'x@example.test', ${when}::timestamptz, 'Mail',
+                  'filed', ${c.caseFileId}::uuid, now(), ${k.rows[0]!.id}::uuid)`);
+      };
+      const row = async () =>
+        (await queue.today(tx, ctx, '2026-08-20')).byUrgency
+          .flatMap((g) => g.items)
+          .find((i) => i.caseFileId === c.caseFileId && i.stage === 'await_patient_docs')!;
+
+      await file('in', '2026-08-02T06:00:00Z'); // before the case began waiting
+      await file('out', '2026-08-12T06:00:00Z'); // the copy of our own letter
+      expect((await row()).emailSinceWaiting).toBeNull();
+
+      // 20:00 UTC on 9 August is 01:30 on the 10th in India.
+      await file('in', '2026-08-09T20:00:00Z');
+      expect((await row()).emailSinceWaiting).toBe('2026-08-10');
+    });
+  });
+
   it('reports how long the case itself has been quiet, not just the timer', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const c = await intake.create(tx, ctx, {

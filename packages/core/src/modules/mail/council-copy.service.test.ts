@@ -627,7 +627,7 @@ describe('what must not change', () => {
     });
   });
 
-  it("(l) a patient's reply quoting the number still files itself as received and answers the reminder", async () => {
+  it("(l) a patient's reply quoting the number still files itself as received", async () => {
     await asOfficer(async (tx) => {
       const email = someone('lakshmi');
       const opened = await openCase(tx, email);
@@ -651,7 +651,8 @@ describe('what must not change', () => {
       expect(out.councilCopy).toBe(false);
       expect(out.autoFiledTo).toBe(opened.caseFileId);
       expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
-      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+      // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
     });
   });
 });
@@ -770,7 +771,7 @@ function outlookReply(args: {
 
 describe('a reply that quotes our letter is a reply, whatever client wrote it', () => {
   for (const rule of ['underscores', 'original_message'] as const) {
-    it(`a patient's Outlook reply (${rule}), sent directly: filed as received, the reminder closes`, async () => {
+    it(`a patient's Outlook reply (${rule}), sent directly: filed as received`, async () => {
       await asOfficer(async (tx) => {
         const email = someone('ravi');
         const opened = await openCase(tx, email);
@@ -799,7 +800,8 @@ describe('a reply that quotes our letter is a reply, whatever client wrote it', 
         expect(out.councilCopy).toBe(false);
         expect(out.autoFiledTo).toBe(opened.caseFileId);
         expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
-        expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+        // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+        expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
       });
     });
 
@@ -836,12 +838,13 @@ describe('a reply that quotes our letter is a reply, whatever client wrote it', 
         expect(out.councilCopy).toBe(false);
         expect(out.autoFiledTo).toBe(opened.caseFileId);
         expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
-        expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+        // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+        expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
       });
     });
   }
 
-  it("a dentist's Outlook explanation answers the notice it quotes", async () => {
+  it("a dentist's Outlook explanation is filed as a reply to the notice it quotes", async () => {
     await asOfficer(async (tx) => {
       const opened = await caseForNotices(tx);
       const drEmail = someone('mehta');
@@ -869,7 +872,9 @@ describe('a reply that quotes our letter is a reply, whatever client wrote it', 
       );
       expect(out.councilCopy).toBe(false);
       expect(out.autoFiledTo).toBe(opened.caseFileId);
-      expect(await waitingForExplanation(tx, opened.caseFileId)).toBe(false);
+      // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+      expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
+      expect(await waitingForExplanation(tx, opened.caseFileId)).toBe(true);
     });
   });
 
@@ -881,7 +886,7 @@ describe('a reply that quotes our letter is a reply, whatever client wrote it', 
       const out = await ingest(tx, forwardedCopy({ subject: 'About my complaint', to: email }));
       expect(out.councilCopy).toBe(true);
 
-      // The page says, before it is pressed, which reminders it will stop.
+      // The page lists, before it is pressed, the reminders still waiting for a reply.
       const plan = await mail.councilCopyPlan(tx, ctx, { mailMessageId: out.mailMessageId, caseFileId: opened.caseFileId });
       expect(plan.waitingForReply.map((w) => w.stage)).toEqual(['await_patient_docs']);
       expect(plan.waitingForReply[0]!.label).toMatch(/Complainant to send bills/);
@@ -892,7 +897,8 @@ describe('a reply that quotes our letter is a reply, whatever client wrote it', 
         asReceived: true,
       });
       expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
-      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+      // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
 
       // Recorded as what arrived: the forward's own text, never the Council as the sender
       // nor the Council's quoted letter as the words received.
@@ -1507,7 +1513,8 @@ describe('a reply forwarded from the Council webmail, which draws no rule of its
         expect(out.councilCopy).toBe(false);
         expect(out.autoFiledTo).toBe(opened.caseFileId);
         expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
-        expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+        // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+        expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
       });
     });
   }
@@ -1633,7 +1640,9 @@ describe('a letter the Council sends that forwards something', () => {
       );
       expect(out.councilCopy).toBe(false);
       expect(out.autoFiledTo).toBe(opened.caseFileId);
-      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+      // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+      expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
+      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
     });
   });
 });
@@ -1939,7 +1948,7 @@ describe("the office forwarding a patient's reply to the intake mailbox and some
   }
   const GMAIL_BOX = 'ccpy.intake@gmail.com/INBOX';
 
-  it('to the intake mailbox and the President: the reply, filed as received, the reminder closed', async () => {
+  it('to the intake mailbox and the President: the reply, filed as received', async () => {
     await asOfficer(async (tx) => {
       const email = someone('kavya');
       const opened = await openCase(tx, email);
@@ -1952,7 +1961,8 @@ describe("the office forwarding a patient's reply to the intake mailbox and some
       expect(out.councilCopy).toBe(false);
       expect(out.autoFiledTo).toBe(opened.caseFileId);
       expect(await letters(tx, opened.caseFileId, 'in')).toBe(1);
-      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+      // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
     });
   });
 
@@ -1965,7 +1975,9 @@ describe("the office forwarding a patient's reply to the intake mailbox and some
         const out = await ingest(tx, officeForward({ to, email, subject: draft.subject }), GMAIL_BOX);
         expect(out.councilCopy, to).toBe(false);
         expect(out.autoFiledTo, to).toBe(opened.caseFileId);
-        expect(await waitingForDocuments(tx, opened.caseFileId), to).toBe(false);
+        // Filed as a reply, it still ends no reminder: the officer records the reply on the case.
+        expect(await letters(tx, opened.caseFileId, 'in'), to).toBe(1);
+        expect(await waitingForDocuments(tx, opened.caseFileId), to).toBe(true);
       });
     }
   });

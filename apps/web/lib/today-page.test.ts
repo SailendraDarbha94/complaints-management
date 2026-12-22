@@ -59,6 +59,7 @@ function item(n: number, over: Partial<QueueItem> = {}): QueueItem {
     caseState: null,
     caseKind: null,
     caseHasEmail: false,
+    emailSinceWaiting: null,
     caseQuietDays: null,
     partyName: null,
     partyMobile: null,
@@ -176,7 +177,7 @@ describe('Follow-ups', () => {
     const row = item(1, { stage: 'await_respondent_explanation', caseState: 'awaiting_respondent_reply' });
     api.today = busy({ byUrgency: [group('overdue', 'Overdue', [row], 1)], byWaitingOn: [] });
     expect(await render()).toContain(
-      '<span class="waiting">Waiting for the dentist’s reply. Clears when you add their reply to the case.</span>' +
+      '<span class="waiting">Waiting for the dentist’s reply. Clears when you press “Record a reply” on the case.</span>' +
         '<span class="meta">',
     );
   });

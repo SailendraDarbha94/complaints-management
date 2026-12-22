@@ -171,7 +171,7 @@ function marketing(caseNumber = 'none') {
 const ingest = (tx: Tx, c: EngineContext, m: Awaited<ReturnType<typeof message>>) =>
   mail.ingest(tx, c, m.parsed, { mailbox: 'intake@srul.test/INBOX', uid: 5000 + ++seq, uidValidity: '1', raw: m.raw });
 
-/** A case waiting for the complainant's documents - what a reply quoting it would satisfy. */
+/** A case waiting for the complainant's documents - what a reply quoting it may bring. */
 async function caseWaitingForDocuments(tx: Tx) {
   const opened = await intake.create(tx, ctx, {
     summary: 'Crown came off',
@@ -204,14 +204,15 @@ async function stored(tx: Tx, id: string) {
 }
 
 describe('a forward from the Registrar that Gmail confirmed', () => {
-  it('is taken exactly as before: quoting a case number, it files itself and stops the reminder', async () => {
+  it('is taken exactly as before: quoting a case number, it files itself', async () => {
     await asOfficer(async (tx) => {
       const opened = await caseWaitingForDocuments(tx);
       const out = await ingest(tx, ctx, await registrarForward(GMAIL_CONFIRMED, opened.caseNumber, true));
 
       expect(out).toMatchObject({ status: 'filed', autoFiledTo: opened.caseFileId, senderCheck: 'verified' });
       expect(out.note).toMatch(/Filed automatically/);
-      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+      // Filed, it ends no reminder: the officer records what came on the case.
+      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
       expect((await stored(tx, out.mailMessageId)).sender_check).toBe('verified');
       expect(forTheAssistant({ ...out, duplicate: false })).toBe(false); // filed: nothing to ask
     });
@@ -274,7 +275,8 @@ describe('a forward from the Registrar that Gmail could NOT confirm', () => {
       // The officer, satisfied it is genuine, files it: the ordinary button, the ordinary result.
       await mail.fileOnCase(tx, ctx, { mailMessageId: out.mailMessageId, caseFileId: opened.caseFileId });
       expect((await stored(tx, out.mailMessageId)).status).toBe('filed');
-      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+      // Filed, it ends no reminder: the officer records what came on the case.
+      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
     });
   });
 });
@@ -398,7 +400,8 @@ describe('with no list configured', () => {
       const opened = await caseWaitingForDocuments(tx);
       const reply = await ingest(tx, ctxNoRule, await registrarForward([], opened.caseNumber));
       expect(reply).toMatchObject({ status: 'filed', autoFiledTo: opened.caseFileId, senderCheck: null });
-      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(false);
+      // Filed, it ends no reminder: the officer records what came on the case.
+      expect(await waitingForDocuments(tx, opened.caseFileId)).toBe(true);
     });
   });
 });

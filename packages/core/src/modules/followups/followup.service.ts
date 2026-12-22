@@ -249,7 +249,12 @@ export class FollowupService {
   async supersede(
     tx: Tx,
     ctx: EngineContext,
-    args: { caseFileId: string; stages: readonly FollowupStage[] },
+    args: {
+      caseFileId: string;
+      stages: readonly FollowupStage[];
+      /** Only this dentist's rows - for a step about one dentist. Absent: the whole case. */
+      caseRespondentId?: string;
+    },
   ): Promise<number> {
     if (args.stages.length === 0) return 0;
     const rows = await tx
@@ -261,6 +266,7 @@ export class FollowupService {
           eq(followUp.caseFileId, args.caseFileId),
           inArray(followUp.stage, [...args.stages]),
           inArray(followUp.status, [...LIVE]),
+          ...(args.caseRespondentId ? [eq(followUp.caseRespondentId, args.caseRespondentId)] : []),
         ),
       )
       .returning({ id: followUp.id });
@@ -692,10 +698,17 @@ export class FollowupService {
           // stops what closures made before that rule left behind - but this is the step
           // that ends in an ex parte proposal against a named dentist, on a case no list
           // shows, so it does not rest on "should".
+          //
+          // Nor on a case on hold. Holding a case takes it off Follow-ups, the Dashboard and
+          // the morning email, and the case page says its deadlines are suspended - yet this
+          // went on escalating it every night, rung after rung, to an ex parte proposal
+          // raised while the matter was before a court, which nobody saw until it was
+          // resumed. Resuming moves each due date on by the days held (shiftForHold).
           sql`NOT EXISTS (
             SELECT 1 FROM case_file c
             WHERE c.id = ${followUp.caseFileId}
-              AND (c.deleted_at IS NOT NULL OR c.state = 'closed' OR c.closed_at IS NOT NULL)
+              AND (c.deleted_at IS NOT NULL OR c.state = 'closed' OR c.closed_at IS NOT NULL
+                   OR c.on_hold)
           )`,
         ),
       );
@@ -794,6 +807,35 @@ export class FollowupService {
     }
 
     return { woken: woken.length, escalated, proposals };
+  }
+
+  /**
+   * On resuming a held case: every live reminder on it falls due later by the days it spent
+   * held, so the time it had left when the hold began is the time it has now.
+   *
+   * Counted from the later of the day the hold began and the day the reminder opened - one
+   * opened during the hold has only lost the days since it opened - to the day of resuming,
+   * in the council's calendar. A statutory reminder is left alone: a hold on the case does
+   * not stop the law's clock.
+   */
+  async shiftForHold(
+    tx: Tx,
+    ctx: EngineContext,
+    args: { caseFileId: string; heldSince: Date; resumedAt: Date },
+  ): Promise<number> {
+    const heldOn = this.today(ctx.config, args.heldSince);
+    const resumedOn = this.today(ctx.config, args.resumedAt);
+    const rows = await tx.execute<{ id: string }>(sql`
+      UPDATE follow_up
+      SET due_on = due_on + (${resumedOn}::date - GREATEST(${heldOn}::date, opened_on))
+      WHERE council_id = ${ctx.councilId}::uuid
+        AND case_file_id = ${args.caseFileId}::uuid
+        AND status IN ('open', 'snoozed')
+        AND is_statutory = false
+        AND ${resumedOn}::date > GREATEST(${heldOn}::date, opened_on)
+      RETURNING id
+    `);
+    return rows.rows.length;
   }
 
   /**

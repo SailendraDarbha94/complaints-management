@@ -315,9 +315,9 @@ export interface CouncilCopyPlan {
   /** What "record it as sent" will do to the case, in words; null when it does nothing. */
   effect: string | null;
   /**
-   * The reminders on the case that a letter RECEIVED would stop - every one waiting for a
-   * reply, whoever it waits on. For the "it is a reply - add it as received" confirm, which
-   * must say what it will close before it closes it.
+   * The reminders on the case waiting for a reply, whoever they wait on. For the "it is a
+   * reply - add it as received" confirm, which says that adding it ends none of them: the
+   * reply is recorded on the case, which ends the right one.
    */
   waitingForReply: Array<{ stage: FollowupStage; label: string }>;
 }
@@ -330,9 +330,10 @@ export interface CouncilCopyFiled {
 }
 
 /**
- * The reminders a letter RECEIVED answers: filing one stops every live reminder at these
- * stages on its case (satisfyWaiting). The message page lists them before the officer files
- * a misread copy as received (CouncilCopyPlan.waitingForReply), so both read this one list.
+ * The reminders a letter RECEIVED may be the answer to. Filing one ends none of them - the
+ * officer records the reply or the documents on the case, which ends the right ones - but
+ * the message page lists them before the officer files a misread copy as received
+ * (CouncilCopyPlan.waitingForReply), so they know what is still to be recorded.
  */
 const ANSWERED_BY_A_REPLY: readonly FollowupStage[] = [
   'await_patient_docs',
@@ -1116,9 +1117,9 @@ export class MailIntakeService {
    *
    * `asReceived`: the officer's word that a message the register took for a copy of the
    * Council's own letter is not one - a reply quoting our letter in a layout the register
-   * misread, say. It is then filed as what it is, a letter received, with everything that
-   * means: every reminder on the case that is waiting for a reply stops (satisfyWaiting),
-   * which is why the page asks first and lists them (CouncilCopyPlan.waitingForReply). The
+   * misread, say. It is then filed as what it is, a letter received. Like any letter
+   * received it ends no reminder; the page lists those still waiting
+   * (CouncilCopyPlan.waitingForReply) so the officer records the reply on the case. The
    * answer is kept on the message (markNotACopy). Without this a misreading would be a dead
    * end: a copy is otherwise always filed as a copy.
    */
@@ -2299,11 +2300,14 @@ export class MailIntakeService {
       WHERE council_id = ${ctx.councilId}::uuid AND id = ${args.mailMessageId}::uuid
     `);
 
-    // A reply arriving IS the thing the case was waiting for, however it came to be filed.
-    // Doing this only on the officer's manual path would mean a reply that filed itself
-    // left its own chase open - so the Today screen would keep asking for a document that
-    // is already on the file, which is precisely the lie that makes a queue stop being read.
-    await this.satisfyWaiting(tx, ctx, args.caseFileId, args.mailMessageId);
+    // Filing ends no reminder. It used to end every reminder on the case that was waiting
+    // for a reply, whoever had written: a complainant's "any update?" ended the dentist's
+    // chase, Dr A's reply ended Dr B's, and neither dentist was recorded as having replied -
+    // so the Dashboard still counted them as waiting while nothing chased them. Who has
+    // answered, and with what, is the officer's to record on the case ("Record a reply",
+    // "Documents received"), which moves the dentist or the case and ends exactly the right
+    // reminders. Follow-ups says an email has been filed since, so the card does not read
+    // as if nothing had come (QueueItem.emailFiledOn).
   }
 
   /**
@@ -2520,37 +2524,6 @@ export class MailIntakeService {
 
   /** When each message's held files were last retried. In memory: a restart just retries. */
   private readonly heldRetries = new Map<string, number>();
-
-  /**
-   * A reply arriving is the thing the case was waiting for.
-   *
-   * Only the stages that are genuinely answered by inbound mail. Closing an
-   * `await_despatch_entry` because a complainant wrote in would be wrong, and worse than
-   * wrong: it would clear a reminder that nothing had actually satisfied.
-   */
-  private async satisfyWaiting(
-    tx: Tx,
-    ctx: EngineContext,
-    caseFileId: string,
-    mailMessageId: string,
-  ): Promise<number> {
-    const live = await this.followups.liveForCase(tx, ctx, caseFileId);
-    const answerable = live.filter((f) => ANSWERED_BY_A_REPLY.includes(f.stage as FollowupStage));
-    let answered = 0;
-    for (const f of answerable) {
-      // IfLive: a reminder marked done in another tab since the read above is left as it is,
-      // rather than refusing - and rolling back - the filing.
-      const done = await this.followups.satisfyIfLive(tx, ctx, {
-        followUpId: f.id,
-        // NOT contactEventId: that column is a foreign key to contact_event, and passing a
-        // correspondence id there raises a constraint violation and rolls the whole
-        // filing back.
-        note: `Answered by mail filed from the tray (${mailMessageId}).`,
-      });
-      if (done) answered++;
-    }
-    return answered;
-  }
 
   private async find(tx: Tx, ctx: EngineContext, id: string) {
     const rows = await tx.execute<{

@@ -354,6 +354,34 @@ describe('"I have sent this"', () => {
     });
   });
 
+  it('refuses, in words, a notice on a case not yet at its step, and keeps the letter a draft', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      // A new case is at "Received": a notice to the dentist needs it under scrutiny.
+      const c = await newCase(tx);
+      const r = await makeRespondent(tx, { councilId, caseFileId: c.caseFileId });
+      const draft = await correspondence.draft(tx, ctx, {
+        caseFileId: c.caseFileId,
+        kind: 'respondent_explanation_sought',
+        caseRespondentId: r.caseRespondentId,
+        now: SENT,
+      });
+
+      const attempt = correspondence.markSent(tx, ctx, {
+        correspondenceId: draft.correspondenceId,
+        sentAt: SENT,
+        serviceMode: 'email',
+        caseRespondentId: r.caseRespondentId,
+      });
+      // Not "A case in "intake_received" cannot take the event ISSUE_RESPONDENT_NOTICE".
+      await expect(attempt).rejects.toThrow(/Mark documents complete.*Nothing has been saved/);
+
+      const row = await tx.execute<{ sent_at: Date | null }>(
+        sql`SELECT sent_at FROM correspondence WHERE id = ${draft.correspondenceId}::uuid`,
+      );
+      expect(row.rows[0]!.sent_at).toBeNull();
+    });
+  });
+
   it('refuses to record the same letter as sent twice', async () => {
     await withCouncil({ councilId, userId: officerId }, async (tx) => {
       const c = await newCase(tx);

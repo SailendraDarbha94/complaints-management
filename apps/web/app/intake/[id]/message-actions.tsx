@@ -656,18 +656,17 @@ function CouncilCopyActions({
           <div className="action-form">
             <p className="rti-hint">
               Not a copy of our letter? If this is somebody&rsquo;s reply that quotes it, add it to{' '}
-              {plan.caseNumber} as a letter received instead &mdash; that stops every reminder on the
-              case that is waiting for a reply.
+              {plan.caseNumber} as a letter received instead, then record the reply on the case.
             </p>
             {confirmingReply ? (
               <>
                 <p className="rti-warn">
                   This records it on {plan.caseNumber} as a letter received, not as a copy of our
-                  letter
+                  letter. It ends no reminder
                   {plan.waitingForReply.length > 0 ? (
                     <>
-                      , and stops every reminder there that is waiting for a reply:{' '}
-                      {plan.waitingForReply.map((w) => w.label).join('; ')}.
+                      : if it is the reply one of them is waiting for, record that on the case page
+                      afterwards ({plan.waitingForReply.map((w) => w.label).join('; ')}).
                     </>
                   ) : (
                     <>. No reminder on the case is waiting for a reply.</>

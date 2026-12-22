@@ -433,6 +433,41 @@ describe('escalation', () => {
     });
   });
 
+  it('never escalates or proposes on a case on hold', async () => {
+    // Holding a case takes it off every list, and its page says its deadlines are
+    // suspended. The tick used to go on escalating it regardless, rung after rung, to an
+    // ex parte proposal nobody saw until the case was resumed.
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const held = await makeCaseWithRespondent(tx);
+      const { caseRespondentId: topDentist } = await makeRespondent(tx, { councilId, caseFileId: held.caseFileId, name: 'Dr Top Rung' });
+      const chase = (caseRespondentId: string) =>
+        svc.open(
+          tx,
+          ctx,
+          { stage: 'await_respondent_explanation', caseFileId: held.caseFileId, caseRespondentId, waitingOnKind: 'respondent' },
+          DAY0,
+        );
+      const rung = await chase(held.caseRespondentId);
+      const top = await chase(topDentist);
+      await tx.execute(sql`UPDATE follow_up SET escalation_level = 2 WHERE id = ${top.id}::uuid`);
+      await tx.execute(sql`UPDATE case_file SET on_hold = true, hold_reason = 'sub judice', held_since = now()
+                           WHERE id = ${held.caseFileId}::uuid`);
+
+      await svc.tick(tx, ctx, at('2026-10-28'));
+
+      const rows = await tx.execute<{ id: string; status: string; escalation_level: number }>(sql`
+        SELECT id, status, escalation_level FROM follow_up WHERE id IN (${rung.id}::uuid, ${top.id}::uuid)`);
+      const byId = new Map(rows.rows.map((x) => [x.id, x]));
+      expect(byId.get(rung.id)).toMatchObject({ status: 'open', escalation_level: 0 });
+      expect(byId.get(top.id)).toMatchObject({ status: 'open', escalation_level: 2 });
+      const opened = await tx.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM follow_up
+        WHERE case_file_id = ${held.caseFileId}::uuid
+          AND (stage = 'propose_ex_parte' OR escalated_from_id IS NOT NULL)`);
+      expect(opened.rows[0]!.n).toBe(0);
+    });
+  });
+
   it('never escalates a proposal — it waits for a person indefinitely', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const caseId = await makeCase(tx);
@@ -547,6 +582,42 @@ describe('a further notice to the same dentist', () => {
       const second = await svc.openForNotice(tx, ctx, chaseFor(c), 2, at('2026-10-05'));
       expect(second).toMatchObject({ status: 'open', snoozedUntil: null });
       expect((await svc.liveForCase(tx, ctx, c.caseFileId)).map((f) => f.id)).toEqual([second.id]);
+    });
+  });
+});
+
+describe('resuming a held case', () => {
+  it('moves each due date on by the days held, counting from when the reminder opened if later', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const caseFileId = await makeCase(tx);
+      const before = await svc.open(tx, ctx, { stage: 'ad_hoc', caseFileId, waitingOnKind: 'council_officer', title: 'Opened before the hold' }, DAY0);
+      // Held on 15 September; this one opened on the 20th, during the hold.
+      const during = await svc.open(
+        tx, ctx,
+        { stage: 'await_patient_docs', caseFileId, waitingOnKind: 'complainant' },
+        at('2026-09-20'),
+      );
+      const statutory = await svc.open(
+        tx, ctx,
+        { stage: 'await_order_despatch', caseFileId, waitingOnKind: 'council_officer' },
+        DAY0,
+      );
+      await tx.execute(sql`UPDATE follow_up SET is_statutory = true WHERE id = ${statutory.id}::uuid`);
+
+      const moved = await svc.shiftForHold(tx, ctx, {
+        caseFileId,
+        heldSince: at('2026-09-15'),
+        resumedAt: at('2026-09-25'),
+      });
+      expect(moved).toBe(2);
+
+      const rows = await tx.execute<{ id: string; due_on: string }>(sql`
+        SELECT id, due_on::text FROM follow_up WHERE id IN (${before.id}::uuid, ${during.id}::uuid, ${statutory.id}::uuid)`);
+      const due = new Map(rows.rows.map((r) => [r.id, r.due_on]));
+      const plus = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+      expect(due.get(before.id)).toBe(plus(before.dueOn, 10)); // 15th to 25th
+      expect(due.get(during.id)).toBe(plus(during.dueOn, 5)); // 20th to 25th
+      expect(due.get(statutory.id)).toBe(statutory.dueOn); // the law's clock does not stop
     });
   });
 });
