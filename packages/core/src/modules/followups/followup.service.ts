@@ -328,7 +328,29 @@ export class FollowupService {
     ctx: EngineContext,
     args: { followUpId: string; contactEventId?: string | null; note?: string | null },
   ): Promise<void> {
+    await this.refuseStatutory(tx, ctx, args.followUpId);
     if (!(await this.satisfyIfLive(tx, ctx, args))) throw new ConflictError(ENDED_REFUSAL);
+  }
+
+  /**
+   * A statutory reminder - the RTI reply's legal deadline - is not the officer's to mark
+   * done or drop. Done ended it with one click and no reason, taking an unanswered
+   * application off Follow-ups, the Dashboard and the morning email, while the RTI page then
+   * said "Nothing outstanding". It ends when the step that discharges it is recorded on the
+   * RTI page: the reply's dispatch, a transfer, or the file's closure.
+   */
+  private async refuseStatutory(tx: Tx, ctx: EngineContext, followUpId: string): Promise<void> {
+    const [row] = await tx
+      .select({ isStatutory: followUp.isStatutory })
+      .from(followUp)
+      .where(and(eq(followUp.councilId, ctx.councilId), eq(followUp.id, followUpId)))
+      .limit(1);
+    if (row?.isStatutory) {
+      throw new DomainError(
+        'This is a legal deadline, so it cannot be marked done or dropped here. It ends when the ' +
+          "reply's dispatch, a transfer or the file's closure is recorded on the RTI page.",
+      );
+    }
   }
 
   /**
@@ -425,6 +447,7 @@ export class FollowupService {
     if (!args.reason?.trim()) {
       throw new DomainError('Dismissing a follow-up requires a reason.');
     }
+    await this.refuseStatutory(tx, ctx, args.followUpId);
     const rows = await tx
       .update(followUp)
       .set({

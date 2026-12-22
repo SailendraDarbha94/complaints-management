@@ -7,7 +7,7 @@ import { useAction } from '@/app/components/use-action';
 import type { RtiClock, RtiRequest } from '@/lib/api';
 import { RTI_DECISION_LABEL, formatDate } from '@/lib/labels';
 import { PUBLIC_API_URL } from '@/lib/public-api';
-import { today } from '@/lib/today';
+import { todayInIndia } from '@/lib/today';
 
 /**
  * Everything on an RTI file that writes.
@@ -112,7 +112,7 @@ export function DecisionForm({
   const { pending, busy, error, warnings, run } = useRtiAction();
   const [open, setOpen] = useState(!current);
   const [decision, setDecision] = useState<RtiDecision>((current as RtiDecision) ?? 'refused');
-  const [decidedOn, setDecidedOn] = useState(today);
+  const [decidedOn, setDecidedOn] = useState(todayInIndia);
   const [reasons, setReasons] = useState('');
   const [grounds, setGrounds] = useState<Ground[]>([]);
 
@@ -324,7 +324,7 @@ export function ReplyPanel({
 }) {
   const { pending, busy, error, warnings, run } = useRtiAction();
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [despatchOn, setDespatchOn] = useState(today);
+  const [despatchOn, setDespatchOn] = useState(todayInIndia);
   const [despatchNo, setDespatchNo] = useState('');
   const [forceReason, setForceReason] = useState('');
 
@@ -492,9 +492,9 @@ export function ThirdPartySteps({
 }) {
   const { pending, busy, error, warnings, run } = useRtiAction();
   const [name, setName] = useState('');
-  const [sentOn, setSentOn] = useState(today);
+  const [sentOn, setSentOn] = useState(todayInIndia);
   const [receivedOn, setReceivedOn] = useState('');
-  const [repOn, setRepOn] = useState(today);
+  const [repOn, setRepOn] = useState(todayInIndia);
   const [objected, setObjected] = useState(true);
   const [note, setNote] = useState('');
 
@@ -524,7 +524,7 @@ export function ThirdPartySteps({
                   post(`/${rtiRequestId}/third-party`, {
                     action: 'intend',
                     thirdPartyName: name,
-                    decidedOn: today,
+                    decidedOn: todayInIndia(),
                   }),
                 );
               }}
@@ -557,8 +557,10 @@ export function ThirdPartySteps({
             <div className="rti-step">
               <div className="what">Intention to disclose recorded</div>
               <div className="when">
-                {formatDate(intended)} &middot; {request.third_party_name}. The deadline is now
-                forty days from receipt, not thirty.
+                {formatDate(intended)} &middot; {request.third_party_name}.{' '}
+                {request.third_party_notice_sent_on
+                  ? `The deadline is ${formatDate(clock.dueOn)}.`
+                  : 'The deadline becomes forty days from receipt once the notice is recorded as sent, within the thirty days.'}
               </div>
             </div>
 
@@ -576,6 +578,10 @@ export function ThirdPartySteps({
                   Due within five days of receipt, by {formatDate(clock.thirdPartyNoticeDueOn)}
                 </div>
               )}
+              {/* Once the notice is recorded, its sent date stays: the form only adds the
+                  date they received it. "Sent on", filled in as today, used to stay on screen
+                  and rewrite the day the notice went when the acknowledgement was added. */}
+              {!(request.third_party_notice_sent_on && request.third_party_notice_received_on) && (
               <form
                 className="rti-form"
                 onSubmit={(e) => {
@@ -583,28 +589,34 @@ export function ThirdPartySteps({
                   run('notice', () =>
                     post(`/${rtiRequestId}/third-party`, {
                       action: 'notice',
-                      sentOn,
+                      sentOn: request.third_party_notice_sent_on ?? sentOn,
                       receivedOn: receivedOn || null,
                     }),
                   );
                 }}
               >
                 <div className="two">
-                  <div>
-                    <label htmlFor="tpSent">Sent on</label>
-                    <input
-                      id="tpSent"
-                      type="date"
-                      value={sentOn}
-                      onChange={(e) => setSentOn(e.target.value)}
-                    />
-                  </div>
+                  {!request.third_party_notice_sent_on && (
+                    <div>
+                      <label htmlFor="tpSent">Sent on</label>
+                      <input
+                        id="tpSent"
+                        type="date"
+                        value={sentOn}
+                        max={todayInIndia()}
+                        onChange={(e) => setSentOn(e.target.value)}
+                      />
+                    </div>
+                  )}
                   <div>
                     <label htmlFor="tpRecd">They received it on</label>
                     <input
                       id="tpRecd"
                       type="date"
                       value={receivedOn}
+                      min={request.third_party_notice_sent_on ?? sentOn}
+                      max={todayInIndia()}
+                      required={Boolean(request.third_party_notice_sent_on)}
                       onChange={(e) => setReceivedOn(e.target.value)}
                     />
                   </div>
@@ -621,10 +633,11 @@ export function ThirdPartySteps({
                     busy={busy('notice')}
                     busyLabel="Recording…"
                   >
-                    Record the notice
+                    {request.third_party_notice_sent_on ? 'Record when they received it' : 'Record the notice'}
                   </BusyButton>
                 </div>
               </form>
+              )}
             </div>
 
             {request.third_party_notice_sent_on && (
@@ -725,10 +738,10 @@ export function FeeAndTransfer({
 }) {
   const { pending, busy, error, warnings, run } = useRtiAction();
   const [amount, setAmount] = useState('');
-  const [intimatedOn, setIntimatedOn] = useState(today);
-  const [paidOn, setPaidOn] = useState(today);
+  const [intimatedOn, setIntimatedOn] = useState(todayInIndia);
+  const [paidOn, setPaidOn] = useState(todayInIndia);
   const [authority, setAuthority] = useState('');
-  const [transferredOn, setTransferredOn] = useState(today);
+  const [transferredOn, setTransferredOn] = useState(todayInIndia);
   const [showTransfer, setShowTransfer] = useState(false);
 
   const done = Boolean(request.reply_despatched_on || request.transferred_on);
@@ -904,6 +917,82 @@ export function FeeAndTransfer({
         )}
 
         <Messages error={error} warnings={warnings} />
+      </div>
+    </section>
+  );
+}
+
+// ─── Closing the file ────────────────────────────────────────────────────────
+
+/**
+ * Close the file: withdrawn, a duplicate, a fee never paid, or simply finished.
+ *
+ * The service could always close one; the website could not, so a withdrawn application
+ * sat open with its legal deadline on every list. A note is required - it is the register's
+ * only account of why the file stopped - and closing stops every reminder on it.
+ */
+export function CloseFile({ rtiRequestId, closedAt, closureNote }: {
+  rtiRequestId: string;
+  closedAt: string | null;
+  closureNote: string | null;
+}) {
+  const { pending, busy, error, warnings, run } = useRtiAction();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Close the file</h2>
+      </div>
+      <div className="panel-body">
+        {closedAt ? (
+          <p className="rti-hint">
+            Closed {formatDate(closedAt)}
+            {closureNote ? `: ${closureNote}` : '.'}
+          </p>
+        ) : !open ? (
+          <>
+            <p className="rti-hint">
+              For an application withdrawn, a duplicate, a further fee never paid, or one that is
+              finished. Closing it stops every reminder on it, the legal deadline included.
+            </p>
+            <div className="action-row">
+              <button type="button" className="action action-grave" onClick={() => setOpen(true)}>
+                Close this file
+              </button>
+            </div>
+          </>
+        ) : (
+          <form
+            className="rti-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run('close', () => post(`/${rtiRequestId}/close`, { note }));
+            }}
+          >
+            <div>
+              <label htmlFor="closeNote">Why it is finished</label>
+              <textarea
+                id="closeNote"
+                value={note}
+                required
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="For example: withdrawn by the applicant by letter of 20 December."
+                style={{ minHeight: 84 }}
+              />
+            </div>
+            <Messages error={error} warnings={warnings} />
+            <div className="action-row">
+              <BusyButton type="submit" disabled={pending || !note.trim()} busy={busy('close')} busyLabel="Closing…">
+                Close this file
+              </BusyButton>
+              <button type="button" className="link-button" disabled={pending} onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </section>
   );

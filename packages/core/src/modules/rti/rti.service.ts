@@ -168,7 +168,7 @@ export interface RtiFile {
   }>;
   letters: Array<{ id: string; kind: string; subject: string; sent_at: string | null; despatch_no: string | null }>;
   documents: Array<{ id: string; title: string; document_class: string; status: string }>;
-  followups: Array<{ id: string; stage: string; status: string; due_on: IsoDate; title: string }>;
+  followups: Array<{ id: string; stage: string; status: string; due_on: IsoDate; title: string; is_statutory: boolean }>;
   officers: { pio: RtiOfficeHolder | null; firstAppellateAuthority: RtiOfficeHolder | null };
 }
 
@@ -352,7 +352,7 @@ export class RtiService {
     ctx: EngineContext,
     args: {
       rtiRequestId: string;
-      stage: 'rti_reply_due' | 'rti_prepare_reply' | 'rti_await_fee' | 'rti_await_third_party';
+      stage: 'rti_reply_due' | 'rti_prepare_reply' | 'rti_await_fee' | 'rti_await_third_party' | 'ad_hoc';
       dueOn: IsoDate;
       waitingOnKind: 'council_officer' | 'complainant' | 'respondent';
       title: string;
@@ -362,16 +362,19 @@ export class RtiService {
     // The engine keys its dedupe on (stage, caseFileId, caseRespondentId, suffix) and an
     // RTI row has no case, so the request id goes in the suffix. Without it every RTI in
     // the register would collide on one key and only the first would ever have a timer.
-    const existing = await tx.execute<{ id: string; due_on: IsoDate }>(sql`
-      SELECT id, due_on::text AS due_on FROM follow_up
+    const dedupeKey = `${args.stage}:-:-:${args.rtiRequestId}`;
+    const existing = await tx.execute<{ id: string; due_on: IsoDate; title: string }>(sql`
+      SELECT id, due_on::text AS due_on, title FROM follow_up
       WHERE council_id = ${ctx.councilId}::uuid
         AND rti_request_id = ${args.rtiRequestId}::uuid
-        AND stage = ${args.stage}::followup_stage
+        AND dedupe_key = ${dedupeKey}
         AND status IN ('open','snoozed')
     `);
 
     for (const row of existing.rows) {
-      if (row.due_on === args.dueOn) return; // unchanged; leave it alone
+      // Unchanged; leave it alone. A new title is a new obligation (the deadline reminder
+      // of a transferred application asks for the letter to the applicant instead).
+      if (row.due_on === args.dueOn && row.title === args.title) return;
       await tx.execute(sql`
         UPDATE follow_up SET status = 'superseded',
                resolution_note = ${`Deadline moved to ${args.dueOn}`}
@@ -388,7 +391,7 @@ export class RtiService {
         ${ctx.councilId}::uuid, ${args.rtiRequestId}::uuid, ${args.stage}::followup_stage,
         ${args.waitingOnKind}::waiting_on, ${args.title}, ${args.detail},
         ${this.today(ctx)}::date, ${args.dueOn}::date, ${rule?.isStatutory ?? false},
-        'open', 0, ${`${args.stage}:-:-:${args.rtiRequestId}`}, ${ctx.userId ?? null}
+        'open', 0, ${dedupeKey}, ${ctx.userId ?? null}
       )
       ON CONFLICT DO NOTHING
     `);
@@ -458,6 +461,12 @@ export class RtiService {
           state = 'fee_awaited'::rti_state
       WHERE council_id = ${ctx.councilId}::uuid AND id = ${args.rtiRequestId}::uuid
     `);
+
+    // The clock is stopped, so its two reminders stop with it: left live, the statutory one
+    // went red on Follow-ups the day the earlier date passed, on a clock the Act had
+    // stopped. They come back, against the moved date, when the payment is recorded.
+    await this.endStages(tx, ctx, args.rtiRequestId, ['rti_reply_due', 'rti_prepare_reply'],
+      'superseded', `Clock stopped: a further fee was intimated on ${args.intimatedOn}`);
 
     await this.openRtiFollowup(tx, ctx, {
       rtiRequestId: args.rtiRequestId,
@@ -563,6 +572,24 @@ export class RtiService {
       'rti_prepare_reply',
       `Transferred to ${args.toAuthority.trim()}`,
     );
+    // Nothing this office was waiting for matters once the application has gone elsewhere.
+    await this.endStages(tx, ctx, args.rtiRequestId, ['rti_await_fee', 'rti_await_third_party', 'ad_hoc'],
+      'superseded', `Transferred to ${args.toAuthority.trim()}`);
+    // The deadline reminder stays until the letter telling the applicant is recorded as
+    // sent (the officer's answer to the redesign plan's question 7), but asks for that
+    // letter, due now: s.6(3) says the applicant is told "immediately". Left as it was, it
+    // still read "the RTI reply must be dispatched by" the old date, and went red after it
+    // while every other screen said the application was not late.
+    await this.openRtiFollowup(tx, ctx, {
+      rtiRequestId: args.rtiRequestId,
+      stage: 'rti_reply_due',
+      dueOn: args.transferredOn,
+      waitingOnKind: 'council_officer',
+      title: `${row.rti_no}: transferred to ${args.toAuthority.trim()} - tell the applicant, and record the letter as sent`,
+      detail:
+        `Transferred under s.6(3) on ${args.transferredOn}. The applicant is to be told at once ` +
+        'where the application has gone; the receiving authority has thirty days from its own receipt.',
+    });
 
     const warnings: string[] = [];
     const overshoot = daysBetween(
@@ -618,6 +645,19 @@ export class RtiService {
         'The reply has already gone out. s.11 is a step before disclosure, not after it.',
       );
     }
+    if (row.transferred_on) {
+      throw new ConflictError(`This application was transferred on ${row.transferred_on}; it is no longer decided here.`);
+    }
+    // As a fee is refused after expiry. The forty days are a longer period to decide within,
+    // not a way to reopen one that has run out: recorded after day thirty, this cleared a
+    // deemed refusal and its penalty from every screen.
+    if (daysBetween(args.decidedOn, row.due_on) < 0) {
+      throw new DomainError(
+        `The period allowed by s.7(1) expired on ${row.due_on}, so the application is now a ` +
+          'deemed refusal under s.7(2). Section 11 cannot extend a period that has already run ' +
+          'out: decide now, and record what was done and why.',
+      );
+    }
 
     await tx.execute(sql`
       UPDATE rti_request
@@ -629,15 +669,19 @@ export class RtiService {
 
     const after = await this.mustFind(tx, ctx, args.rtiRequestId);
     const noticeDueOn = addCalendarDays(row.received_on, RTI_DAYS.thirdPartyNotice);
-    await this.openClockFollowups(
-      tx,
-      ctx,
-      after.id,
-      after.rti_no,
-      after.due_on,
-      after.received_on,
-      now,
-    );
+    // s.11(1)'s five days reached the officer only as a line on this page; now it is on
+    // Follow-ups, the Dashboard and the morning email too, until the notice is recorded.
+    // Dated by the Act, so one recorded late is overdue at once - which it is.
+    await this.openRtiFollowup(tx, ctx, {
+      rtiRequestId: args.rtiRequestId,
+      stage: 'ad_hoc',
+      dueOn: noticeDueOn,
+      waitingOnKind: 'council_officer',
+      title: `${after.rti_no}: send the s.11(1) notice to ${args.thirdPartyName.trim()} by ${noticeDueOn}`,
+      detail:
+        's.11(1) gives five days from receipt of the application. The forty-day period applies ' +
+        'only once this notice has gone.',
+    });
 
     const warnings: string[] = [];
     if (daysBetween(this.today(ctx, now), noticeDueOn) < 0) {
@@ -651,8 +695,9 @@ export class RtiService {
       warnings.push(`The s.11(1) notice to ${args.thirdPartyName.trim()} is due by ${noticeDueOn}.`);
     }
     warnings.push(
-      `The deadline is now ${after.due_on} - forty days from receipt rather than thirty. ` +
-        'That is a net gain of ten days only, and the third party may use ten of them.',
+      `The deadline stays ${after.due_on} until the notice is recorded as sent. Sent within ` +
+        `the thirty days, it becomes ${addCalendarDays(after.received_on, RTI_DAYS.replyWithThirdParty)} - ` +
+        'forty days from receipt. That is a net gain of ten days only, and the third party may use ten of them.',
     );
     return { dueOn: after.due_on, noticeDueOn, warnings };
   }
@@ -681,6 +726,25 @@ export class RtiService {
       );
     }
 
+    // Once recorded, the sent date stays. The page's form stayed open to add the date the
+    // third party received the notice, with "Sent on" filled in as today - so adding the
+    // acknowledgement rewrote the day the notice went, and the register then showed it
+    // sent late, and after the third party had received it.
+    if (row.third_party_notice_sent_on && row.third_party_notice_sent_on !== args.sentOn) {
+      throw new ConflictError(
+        `The notice is already recorded as sent on ${row.third_party_notice_sent_on}. That date stays; ` +
+          'only the date they received it can be added.',
+      );
+    }
+    if (daysBetween(row.intends_to_disclose_third_party_on, args.sentOn) < 0) {
+      throw new DomainError(
+        `The notice cannot be dated before the decision to disclose, on ${row.intends_to_disclose_third_party_on}.`,
+      );
+    }
+    if (args.receivedOn && daysBetween(args.sentOn, args.receivedOn) < 0) {
+      throw new DomainError(`They cannot have received the notice before it was sent on ${args.sentOn}.`);
+    }
+
     await tx.execute(sql`
       UPDATE rti_request
       SET third_party_notice_sent_on = ${args.sentOn}::date,
@@ -690,6 +754,12 @@ export class RtiService {
     `);
 
     const after = await this.mustFind(tx, ctx, args.rtiRequestId);
+    await this.satisfyStage(tx, ctx, args.rtiRequestId, 'ad_hoc', `Notice sent ${args.sentOn}`);
+    // The notice is what makes the forty days available (migration 0026): the deadline,
+    // and its two reminders, move with it.
+    if (!after.transferred_on && !after.reply_despatched_on && !onFeeHoldRow(after)) {
+      await this.openClockFollowups(tx, ctx, after.id, after.rti_no, after.due_on, after.received_on, now);
+    }
     const representationDueOn = after.third_party_notice_received_on
       ? addCalendarDays(after.third_party_notice_received_on, RTI_DAYS.thirdPartyRepresentation)
       : null;
@@ -849,6 +919,11 @@ export class RtiService {
                 ${e.reasoning.trim()}, ${ctx.userId ?? null})
       `);
     }
+
+    // The reply is prepared once its decision is recorded; what is left is to send it, which
+    // the statutory reminder still chases. The page used to offer nothing that ended this
+    // one, so it stayed on Follow-ups after the decision was made.
+    await this.satisfyStage(tx, ctx, args.rtiRequestId, 'rti_prepare_reply', `Decided ${args.decidedOn}`);
 
     const after = await this.mustFind(tx, ctx, args.rtiRequestId);
     const clock = rtiClock(this.clockRow(after), this.today(ctx, now));
@@ -1079,6 +1154,8 @@ export class RtiService {
     if (!args.note?.trim()) {
       throw new DomainError('Closing an RTI file needs a note saying why it is finished.');
     }
+    const row = await this.mustFind(tx, ctx, args.rtiRequestId);
+    if (row.closed_at) throw new ConflictError('This RTI file is already closed.');
     await tx.execute(sql`
       UPDATE rti_request
       SET state = 'closed'::rti_state, closed_at = now(), closure_note = ${args.note.trim()}
@@ -1141,9 +1218,9 @@ export class RtiService {
       WHERE rti_request_id = ${id}::uuid ORDER BY created_at
     `);
     const followups = await tx.execute<{
-      id: string; stage: string; status: string; due_on: IsoDate; title: string;
+      id: string; stage: string; status: string; due_on: IsoDate; title: string; is_statutory: boolean;
     }>(sql`
-      SELECT id, stage, status, due_on::text AS due_on, title FROM follow_up
+      SELECT id, stage, status, due_on::text AS due_on, title, is_statutory FROM follow_up
       WHERE rti_request_id = ${id}::uuid AND status IN ('open','snoozed')
       ORDER BY due_on
     `);
@@ -1288,6 +1365,30 @@ export class RtiService {
     return rows.rows;
   }
 
+  /** End the live reminders at these stages on an application, saying why. */
+  private async endStages(
+    tx: Tx,
+    ctx: EngineContext,
+    rtiRequestId: string,
+    stages: readonly string[],
+    status: 'satisfied' | 'superseded',
+    note: string,
+  ): Promise<void> {
+    for (const stage of stages) {
+      if (status === 'satisfied') {
+        await this.satisfyStage(tx, ctx, rtiRequestId, stage, note);
+        continue;
+      }
+      await tx.execute(sql`
+        UPDATE follow_up SET status = 'superseded', resolution_note = ${note}
+        WHERE council_id = ${ctx.councilId}::uuid
+          AND rti_request_id = ${rtiRequestId}::uuid
+          AND stage = ${stage}::followup_stage
+          AND status IN ('open','snoozed')
+      `);
+    }
+  }
+
   private async satisfyStage(
     tx: Tx,
     ctx: EngineContext,
@@ -1321,4 +1422,9 @@ export class RtiService {
       replyDespatchedOn: r.reply_despatched_on,
     };
   }
+}
+
+/** A further fee intimated and not yet paid: the clock is stopped (s.7(3)(a)). */
+function onFeeHoldRow(r: { further_fee_intimated_on: IsoDate | null; further_fee_paid_on: IsoDate | null }): boolean {
+  return Boolean(r.further_fee_intimated_on) && !r.further_fee_paid_on;
 }

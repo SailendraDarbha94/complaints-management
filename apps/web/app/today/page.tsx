@@ -216,6 +216,7 @@ function Row({ item }: { item: QueueItem }) {
         title={item.title}
         needsDecision={item.urgency === 'needs_decision'}
         caseFileId={item.caseFileId}
+        statutory={item.isStatutory}
       />
     </div>
   );

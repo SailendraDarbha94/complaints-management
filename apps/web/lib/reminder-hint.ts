@@ -152,3 +152,28 @@ export function waitingLine(item: {
 export function isDecisionStage(stage: string): boolean {
   return (DECISION_STAGES as readonly string[]).includes(stage as FollowupStage);
 }
+
+/**
+ * How a reminder on an RTI file ends, said beside it on the RTI page - the sibling of
+ * reminderHint for cases. The Dashboard and Follow-ups lead to the RTI page, which listed
+ * its reminders as bare text with nothing to press, so a card could be followed to a page
+ * where nothing would deal with it.
+ */
+export function rtiReminderHint(stage: string, transferred: boolean): string | null {
+  switch (stage) {
+    case 'rti_reply_due':
+      return transferred
+        ? 'Ends when the letter telling the applicant of the transfer is recorded as sent, under “The reply”.'
+        : 'The legal deadline. It ends when the reply’s dispatch is recorded under “The reply”, or a transfer, or the file is closed.';
+    case 'rti_prepare_reply':
+      return 'Ends when the decision is recorded on this page, or press Done once the reply is ready.';
+    case 'rti_await_fee':
+      return 'Ends when you record the payment under “Fee and transfer”.';
+    case 'rti_await_third_party':
+      return 'Ends when you record what they said under “Third party (s.11)”.';
+    case 'ad_hoc':
+      return 'Ends when you record the notice under “Third party (s.11)”.';
+    default:
+      return null;
+  }
+}

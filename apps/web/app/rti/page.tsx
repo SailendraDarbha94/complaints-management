@@ -152,10 +152,13 @@ function Table({ title, rows, answered }: { title: string; rows: Row[]; answered
  * neither. A transfer under s.6(3) answers the application here - the RTI clock and the
  * application's own page count it as answered - so a transferred one is neither, whatever
  * its date, though it stays open until the letter to the applicant goes or the file closes.
+ * One waiting for a further fee is neither too: its clock is stopped.
  * The Dashboard and the sidebar's RTI badge count with the same rule.
  */
 function urgency(r: Row): 'late' | 'soon' | null {
   if (r.transferred_on) return null;
+  // Nor while waiting for a further fee: the clock is stopped (s.7(3)(a)).
+  if (r.clock.onFeeHold) return null;
   if (r.clock.daysRemaining < 0) return 'late';
   if (r.clock.daysRemaining <= 7) return 'soon';
   return null;

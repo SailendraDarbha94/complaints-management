@@ -353,6 +353,39 @@ describe('red means a party is overdue, nothing else', () => {
     expect(html).toMatch(/<div class="rti-warn">Accepted as a life-or-liberty request/);
   });
 
+  it('says the clock is stopped while a further fee is awaited, never "days over"', async () => {
+    // The date shown is earlier than the true deadline, which is not known until they pay.
+    st.rtiFile = rtiFile(
+      rti({ further_fee_intimated_on: '2026-11-05', further_fee_amount: '40' }),
+      clock({ daysRemaining: -3, onFeeHold: true }),
+    );
+    const RtiFilePage = (await import('@/app/rti/[id]/page')).default;
+    const html = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    expect(html).toContain('<strong>Clock stopped</strong> until the further fee of Rs 40 is');
+    expect(html).not.toContain('days over');
+    expect(html).not.toContain('is-late');
+  });
+
+  it('lets each reminder on the file be dealt with there, with no Done or Drop on the legal deadline', async () => {
+    st.rtiFile = {
+      ...rtiFile(rti(), clock()),
+      followups: [
+        { id: 'f1', stage: 'rti_reply_due', status: 'open', due_on: '2026-12-20', title: 'RTI/1 deadline', is_statutory: true },
+        { id: 'f2', stage: 'rti_prepare_reply', status: 'open', due_on: '2026-12-10', title: 'RTI/1 prepare', is_statutory: false },
+      ],
+    };
+    const RtiFilePage = (await import('@/app/rti/[id]/page')).default;
+    const html = render(await RtiFilePage({ params: Promise.resolve({ id: 'q1' }) }));
+    expect(html).toContain('aria-label="Mark done: RTI/1 prepare"');
+    expect(html).toContain('aria-label="Drop: RTI/1 prepare"');
+    expect(html).toContain('aria-label="Snooze: RTI/1 deadline"');
+    expect(html).not.toContain('aria-label="Mark done: RTI/1 deadline"');
+    expect(html).not.toContain('aria-label="Drop: RTI/1 deadline"');
+    expect(html).toContain('<p class="followup-hint">The legal deadline. It ends when');
+    // And the file can be closed from here.
+    expect(html).toContain('Close this file');
+  });
+
   it('shows an unconfirmed sender as an amber caution, not a grave warning', async () => {
     const MessagePage = (await import('@/app/intake/[id]/page')).default;
     const html = render(

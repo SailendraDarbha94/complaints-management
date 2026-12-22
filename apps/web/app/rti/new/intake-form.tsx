@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { PUBLIC_API_URL } from '@/lib/public-api';
-import { today } from '@/lib/today';
+import { todayInIndia } from '@/lib/today';
 import { BusyButton } from '../../components/busy-button';
 import { PendingLink } from '../../components/pending-link';
 import { useAction } from '../../components/use-action';
@@ -16,7 +16,7 @@ interface Received {
 
 export function RtiIntakeForm() {
   const action = useAction();
-  const [receivedOn, setReceivedOn] = useState(today);
+  const [receivedOn, setReceivedOn] = useState(todayInIndia);
   const [receivedVia, setReceivedVia] = useState('email');
   const [applicantName, setApplicantName] = useState('');
   const [address, setAddress] = useState('');
@@ -32,7 +32,7 @@ export function RtiIntakeForm() {
 
   // The clock has already been running if this came by post. Say so while they type.
   const elapsed = Math.round(
-    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${receivedOn}T00:00:00Z`)) / 86_400_000,
+    (Date.parse(`${todayInIndia()}T00:00:00Z`) - Date.parse(`${receivedOn}T00:00:00Z`)) / 86_400_000,
   );
 
   function submit(e: React.FormEvent) {
@@ -112,7 +112,7 @@ export function RtiIntakeForm() {
                 id="receivedOn"
                 type="date"
                 value={receivedOn}
-                max={today}
+                max={todayInIndia()}
                 onChange={(e) => setReceivedOn(e.target.value)}
                 required
               />

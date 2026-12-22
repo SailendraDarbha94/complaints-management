@@ -97,12 +97,17 @@ const openRti = (cid: string): SQL =>
   sql`r.council_id = ${cid}::uuid AND r.closed_at IS NULL AND r.reply_despatched_on IS NULL`;
 
 /**
- * Of those, still on this office's clock (`r`): not transferred under s.6(3). The RTI clock
+ * Of those, still on this office's clock (`r`): not transferred under s.6(3), and not
+ * stopped for an unpaid further fee. The RTI clock
  * counts a transfer as answered (rti-clock.ts), so a transferred application is never due
  * soon or late here, though the RTI page lists it as open until the letter to the applicant
  * goes or the file is closed.
  */
-const rtiOnClock = (): SQL => sql`r.transferred_on IS NULL`;
+const rtiOnClock = (): SQL =>
+  // Nor waiting for a further fee: the clock is stopped (s.7(3)(a)), and the due date it
+  // shows is earlier than the true one, so passing it is not lateness (rti-clock.ts).
+  sql`r.transferred_on IS NULL
+      AND NOT (r.further_fee_intimated_on IS NOT NULL AND r.further_fee_paid_on IS NULL)`;
 
 /** Of those, past its statutory date: the RTI page's late list. */
 const rtiPastDue = (today: IsoDate): SQL => sql`${rtiOnClock()} AND r.due_on < ${today}::date`;

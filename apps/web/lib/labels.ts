@@ -209,6 +209,8 @@ export const RTI_STAGE_LABEL: Record<string, string> = {
   rti_prepare_reply: 'Prepare the reply',
   rti_await_fee: 'Awaiting the further fee',
   rti_await_third_party: 'Third party may object',
+  // On an RTI file, the officer's own task: the s.11(1) notice to the third party.
+  ad_hoc: 'To do',
 };
 
 // ─── Inward mail ─────────────────────────────────────────────────────────────

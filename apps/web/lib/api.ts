@@ -450,7 +450,7 @@ export interface RtiFile {
     despatch_no: string | null;
   }>;
   documents: Array<{ id: string; title: string; document_class: string; status: string }>;
-  followups: Array<{ id: string; stage: string; status: string; due_on: string; title: string }>;
+  followups: Array<{ id: string; stage: string; status: string; due_on: string; title: string; is_statutory: boolean }>;
   officers: { pio: RtiOfficeHolder | null; firstAppellateAuthority: RtiOfficeHolder | null };
 }
 

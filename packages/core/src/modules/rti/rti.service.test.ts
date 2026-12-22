@@ -73,6 +73,16 @@ function receive(tx: Tx, overrides: Partial<typeof APPLICATION> & Record<string,
   return rti.receive(tx, ctx, { ...APPLICATION, ...overrides }, at('2026-04-01'));
 }
 
+
+/** The live reminders on an application, by stage. */
+async function liveRti(tx: Tx, rtiRequestId: string) {
+  const r = await tx.execute<{ stage: string; due_on: string; title: string }>(sql`
+    SELECT stage, due_on::text AS due_on, title FROM follow_up
+    WHERE rti_request_id = ${rtiRequestId}::uuid AND status IN ('open','snoozed')
+    ORDER BY stage`);
+  return r.rows;
+}
+
 describe('receiving an application', () => {
   it('allocates an RTI number in its own series and starts the clock from the inward date', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
@@ -172,11 +182,15 @@ describe('the deadline in the database and the deadline in the code', () => {
         { rtiRequestId, thirdPartyName: 'Dr X', decidedOn: '2026-04-13' },
         at('2026-04-13'),
       );
-      expect(s11.dueOn).toBe('2026-05-18'); // 40 + the seven excluded days
-      expect(s11.dueOn).toBe(
+      expect(s11.dueOn).toBe('2026-05-08'); // the intention alone moves nothing (0026)
+
+      await rti.recordThirdPartyNotice(tx, ctx, { rtiRequestId, sentOn: '2026-04-14' }, at('2026-04-14'));
+      const after = await rti.get(tx, ctx, rtiRequestId, at('2026-04-14'));
+      expect(after!.request.due_on).toBe('2026-05-18'); // 40 + the seven excluded days
+      expect(after!.request.due_on).toBe(
         predictDueOn({
           receivedOn: '2026-04-01',
-          intendsToDiscloseThirdPartyOn: '2026-04-13',
+          thirdPartyNoticeSentOn: '2026-04-14',
           furtherFeeIntimatedOn: '2026-04-05',
           furtherFeePaidOn: '2026-04-12',
         }),
@@ -211,6 +225,21 @@ describe('the fee (s.7(3)(a) and s.7(6))', () => {
         WHERE rti_request_id = ${rtiRequestId}::uuid AND status = 'superseded'
       `);
       expect(superseded.rows[0]!.n).toBeGreaterThan(0);
+    });
+  });
+
+  it('stops the two clock reminders while the fee is unpaid, and brings them back when it is paid', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      await rti.intimateFurtherFee(tx, ctx, { rtiRequestId, amount: 120, intimatedOn: '2026-04-05' }, at('2026-04-05'));
+      // Left live, the statutory one went red on Follow-ups once 1 May passed, on a clock
+      // the Act had stopped. Only the chase for the fee is left.
+      expect((await liveRti(tx, rtiRequestId)).map((f) => f.stage)).toEqual(['rti_await_fee']);
+
+      await rti.recordFeePaid(tx, ctx, { rtiRequestId, paidOn: '2026-04-12' }, at('2026-04-12'));
+      const back = await liveRti(tx, rtiRequestId);
+      expect(back.map((f) => f.stage).sort()).toEqual(['rti_prepare_reply', 'rti_reply_due']);
+      expect(back.find((f) => f.stage === 'rti_reply_due')!.due_on).toBe('2026-05-08');
     });
   });
 
@@ -265,6 +294,60 @@ describe('section 11 is procedure, not a ground', () => {
     });
   });
 
+  it('refuses the intention once the thirty days have run out', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      // Recorded after 1 May, it used to clear the deemed refusal and its penalty.
+      await expect(
+        rti.intendToDiscloseThirdParty(tx, ctx, { rtiRequestId, thirdPartyName: 'Dr X', decidedOn: '2026-05-03' }, at('2026-05-03')),
+      ).rejects.toThrow(/expired on 2026-05-01/);
+    });
+  });
+
+  it('puts the five-day notice on Follow-ups, and moves the deadline to forty days only once it is sent', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      const intent = await rti.intendToDiscloseThirdParty(
+        tx, ctx, { rtiRequestId, thirdPartyName: 'Dr X', decidedOn: '2026-04-03' }, at('2026-04-03'),
+      );
+      expect(intent.dueOn).toBe('2026-05-01');
+      const task = (await liveRti(tx, rtiRequestId)).find((f) => f.stage === 'ad_hoc');
+      expect(task).toMatchObject({ due_on: '2026-04-06' });
+      expect(task!.title).toMatch(/send the s\.11\(1\) notice to Dr X by 2026-04-06/);
+
+      await rti.recordThirdPartyNotice(tx, ctx, { rtiRequestId, sentOn: '2026-04-05' }, at('2026-04-05'));
+      const live = await liveRti(tx, rtiRequestId);
+      expect(live.map((f) => f.stage)).not.toContain('ad_hoc');
+      expect(live.find((f) => f.stage === 'rti_reply_due')!.due_on).toBe('2026-05-11');
+    });
+  });
+
+  it('keeps the date the notice went once it is recorded, and checks the dates follow one another', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      await rti.intendToDiscloseThirdParty(tx, ctx, { rtiRequestId, thirdPartyName: 'Dr X', decidedOn: '2026-04-03' }, at('2026-04-03'));
+      await expect(
+        rti.recordThirdPartyNotice(tx, ctx, { rtiRequestId, sentOn: '2026-04-02' }, at('2026-04-04')),
+      ).rejects.toThrow(/before the decision to disclose/);
+      await rti.recordThirdPartyNotice(tx, ctx, { rtiRequestId, sentOn: '2026-04-04' }, at('2026-04-04'));
+
+      // The acknowledgement comes back: a different "sent" date is refused, not written.
+      await expect(
+        rti.recordThirdPartyNotice(tx, ctx, { rtiRequestId, sentOn: '2026-04-12', receivedOn: '2026-04-08' }, at('2026-04-12')),
+      ).rejects.toThrow(/already recorded as sent on 2026-04-04/);
+      await expect(
+        rti.recordThirdPartyNotice(tx, ctx, { rtiRequestId, sentOn: '2026-04-04', receivedOn: '2026-04-03' }, at('2026-04-12')),
+      ).rejects.toThrow(/before it was sent/);
+      const out = await rti.recordThirdPartyNotice(
+        tx, ctx, { rtiRequestId, sentOn: '2026-04-04', receivedOn: '2026-04-08' }, at('2026-04-12'),
+      );
+      expect(out.representationDueOn).toBe('2026-04-18');
+      const row = await tx.execute<{ sent: string }>(sql`
+        SELECT third_party_notice_sent_on::text AS sent FROM rti_request WHERE id = ${rtiRequestId}::uuid`);
+      expect(row.rows[0]!.sent).toBe('2026-04-04');
+    });
+  });
+
   it('warns that the ten days cannot be computed until the acknowledgement comes back', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const { rtiRequestId } = await receive(tx);
@@ -309,6 +392,14 @@ describe('section 11 is procedure, not a ground', () => {
 });
 
 describe('deciding', () => {
+  it('ends the preparation task, leaving the legal deadline until the reply goes', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      await rti.decide(tx, ctx, { rtiRequestId, decision: 'information_supplied', decidedOn: '2026-04-20' }, at('2026-04-20'));
+      expect((await liveRti(tx, rtiRequestId)).map((f) => f.stage)).toEqual(['rti_reply_due']);
+    });
+  });
+
   it('refuses a refusal that names no section', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const { rtiRequestId } = await receive(tx);
@@ -530,6 +621,26 @@ describe('the transfer (s.6(3))', () => {
     });
   });
 
+  it('asks for the letter to the applicant, due at once, and ends what no longer matters', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      await rti.intimateFurtherFee(tx, ctx, { rtiRequestId, amount: 120, intimatedOn: '2026-04-02' }, at('2026-04-02'));
+      await rti.transfer(tx, ctx, { rtiRequestId, toAuthority: 'Dental Council of India', transferredOn: '2026-04-03' });
+
+      const live = await liveRti(tx, rtiRequestId);
+      // The fee chase is over; the deadline reminder now asks for the letter, dated the
+      // transfer - not "the RTI reply must be dispatched by 1 May", red after it.
+      expect(live.map((f) => f.stage)).toEqual(['rti_reply_due']);
+      expect(live[0]!.due_on).toBe('2026-04-03');
+      expect(live[0]!.title).toMatch(/transferred to Dental Council of India - tell the applicant/);
+
+      // Three weeks past 1 May, nothing has accrued: the transfer answered it on 3 April.
+      const file = await rti.get(tx, ctx, rtiRequestId, at('2026-05-22'));
+      expect(file!.clock.penaltyExposureRupees).toBe(0);
+      expect(file!.clock.deemedRefusal).toBe(false);
+    });
+  });
+
   it('will not record a transfer with no authority named', async () => {
     await withCouncil({ councilId, userId: officer }, async (tx) => {
       const { rtiRequestId } = await receive(tx);
@@ -570,6 +681,27 @@ describe('living in the same queue as everything else', () => {
       ).rejects.toThrow(/statutory deadline/i);
       // Up to the deadline is fine: the officer may push it to the morning of the wall.
       await followups.snooze(tx, ctx, { followUpId: row.rows[0]!.id, until: '2026-04-28' });
+    });
+  });
+
+  it('will not have its legal deadline marked done or dropped by hand', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      const row = await tx.execute<{ id: string }>(sql`
+        SELECT id FROM follow_up WHERE rti_request_id = ${rtiRequestId}::uuid
+          AND stage = 'rti_reply_due' AND status = 'open'`);
+      const id = row.rows[0]!.id;
+      await expect(followups.satisfy(tx, ctx, { followUpId: id })).rejects.toThrow(/legal deadline/);
+      await expect(followups.dismiss(tx, ctx, { followUpId: id, reason: 'Handled' })).rejects.toThrow(/legal deadline/);
+      expect((await liveRti(tx, rtiRequestId)).map((f) => f.stage)).toContain('rti_reply_due');
+    });
+  });
+
+  it('closes once, with a reason', async () => {
+    await withCouncil({ councilId, userId: officer }, async (tx) => {
+      const { rtiRequestId } = await receive(tx);
+      await rti.close(tx, ctx, { rtiRequestId, note: 'Withdrawn by the applicant.' });
+      await expect(rti.close(tx, ctx, { rtiRequestId, note: 'Again' })).rejects.toThrow(/already closed/);
     });
   });
 

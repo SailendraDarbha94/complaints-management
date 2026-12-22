@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DECISION_STAGES } from '@ksdc/contracts';
-import { isDecisionStage, reminderHint, waitingLine } from './reminder-hint';
+import { isDecisionStage, reminderHint, rtiReminderHint, waitingLine } from './reminder-hint';
 
 /**
  * What the case page says beside a reminder about how it ends. The officer pressed the link
@@ -156,5 +156,17 @@ describe('isDecisionStage', () => {
     for (const s of ['ad_hoc', 'await_patient_docs', 'await_respondent_explanation', 'rti_reply_due']) {
       expect(isDecisionStage(s)).toBe(false);
     }
+  });
+});
+
+describe('rtiReminderHint', () => {
+  it('says how each RTI reminder ends, naming the panel on the RTI page that ends it', () => {
+    expect(rtiReminderHint('rti_reply_due', false)).toMatch(/^The legal deadline\. It ends when the reply’s dispatch is recorded/);
+    expect(rtiReminderHint('rti_reply_due', true)).toMatch(/letter telling the applicant of the transfer/);
+    expect(rtiReminderHint('rti_prepare_reply', false)).toMatch(/decision is recorded/);
+    expect(rtiReminderHint('rti_await_fee', false)).toMatch(/“Fee and transfer”/);
+    expect(rtiReminderHint('rti_await_third_party', false)).toMatch(/“Third party \(s\.11\)”/);
+    expect(rtiReminderHint('ad_hoc', false)).toMatch(/record the notice/);
+    expect(rtiReminderHint('await_patient_docs', false)).toBeNull();
   });
 });

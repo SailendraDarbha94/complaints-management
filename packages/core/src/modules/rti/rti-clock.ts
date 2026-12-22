@@ -67,20 +67,40 @@ export interface RtiClock {
   warnings: string[];
 }
 
+/** The days excluded under s.7(3)(a): from the fee's intimation to its payment, once paid. */
+function excludedDaysOf(row: { furtherFeeIntimatedOn?: IsoDate | null; furtherFeePaidOn?: IsoDate | null }): number {
+  return row.furtherFeePaidOn && row.furtherFeeIntimatedOn
+    ? daysBetween(row.furtherFeeIntimatedOn, row.furtherFeePaidOn)
+    : 0;
+}
+
 /**
  * How many days the statutory period is, before any exclusion.
  *
- * Mirrors the CASE expression in the generated column in migration 0011, and is asserted
- * against it in rti.service.test.ts. Forty-eight hours is rendered as two days: an exact
- * timestamp would be correct and a date column cannot hold one, and two days is never
- * later than the true deadline.
+ * Mirrors the CASE expression in the generated column (migration 0026), and is asserted
+ * against it in rti.service.test.ts. Both of its imprecisions fall on the safe side:
+ *
+ *   - Forty-eight hours is the day after receipt. A date column cannot hold an hour, and
+ *     the day after is never later than the true deadline whatever the hour of receipt.
+ *     (Two days was: received at 16:00 on the 22nd, due by 16:00 on the 24th.)
+ *   - Forty days applies only once the s.11(1) notice has been sent, and sent while the
+ *     thirty days were still running: s.11(3) allows them "if the third party has been
+ *     given an opportunity to make representation". Keyed on the intention alone, as it
+ *     was, the officer's "I intend to disclose" lengthened the period with no notice ever
+ *     sent - and could be pressed after the thirty days had run out.
  */
 export function statutoryPeriodDays(row: {
+  receivedOn: IsoDate;
   lifeOrLiberty?: boolean;
-  intendsToDiscloseThirdPartyOn?: IsoDate | null;
+  thirdPartyNoticeSentOn?: IsoDate | null;
+  furtherFeeIntimatedOn?: IsoDate | null;
+  furtherFeePaidOn?: IsoDate | null;
 }): number {
-  if (row.lifeOrLiberty) return 2;
-  if (row.intendsToDiscloseThirdPartyOn) return RTI_DAYS.replyWithThirdParty;
+  if (row.lifeOrLiberty) return 1;
+  if (row.thirdPartyNoticeSentOn) {
+    const thirtyEnd = addCalendarDays(row.receivedOn, RTI_DAYS.reply + excludedDaysOf(row));
+    if (daysBetween(row.thirdPartyNoticeSentOn, thirtyEnd) >= 0) return RTI_DAYS.replyWithThirdParty;
+  }
   return RTI_DAYS.reply;
 }
 
@@ -88,22 +108,15 @@ export function statutoryPeriodDays(row: {
 export function predictDueOn(row: {
   receivedOn: IsoDate;
   lifeOrLiberty?: boolean;
-  intendsToDiscloseThirdPartyOn?: IsoDate | null;
+  thirdPartyNoticeSentOn?: IsoDate | null;
   furtherFeeIntimatedOn?: IsoDate | null;
   furtherFeePaidOn?: IsoDate | null;
 }): IsoDate {
-  const excluded =
-    row.furtherFeePaidOn && row.furtherFeeIntimatedOn
-      ? daysBetween(row.furtherFeeIntimatedOn, row.furtherFeePaidOn)
-      : 0;
-  return addCalendarDays(row.receivedOn, statutoryPeriodDays(row) + excluded);
+  return addCalendarDays(row.receivedOn, statutoryPeriodDays(row) + excludedDaysOf(row));
 }
 
 export function rtiClock(row: RtiClockRow, today: IsoDate): RtiClock {
-  const excludedDays =
-    row.furtherFeePaidOn && row.furtherFeeIntimatedOn
-      ? daysBetween(row.furtherFeeIntimatedOn, row.furtherFeePaidOn)
-      : 0;
+  const excludedDays = excludedDaysOf(row);
 
   const onFeeHold = Boolean(row.furtherFeeIntimatedOn) && !row.furtherFeePaidOn;
   const daysRemaining = daysBetween(today, row.dueOn);
@@ -111,16 +124,27 @@ export function rtiClock(row: RtiClockRow, today: IsoDate): RtiClock {
   // Whether the deadline was met is decided by the DESPATCH, not by the decision being
   // recorded. A reply decided on the 29th and posted on the 34th is five days late, and
   // the Commission asks for the despatch particulars, not for the file note.
+  //
+  // A transfer under s.6(3) answers the application on the day it is transferred: the
+  // receiving authority's own thirty days run from there, and the letter that later tells
+  // the applicant is not a reply to be measured against this office's date. Measured from
+  // that letter, or from today while it was unsent, a transfer made on day three built up
+  // a s.20(1) exposure every day after day thirty.
   const despatched = row.replyDespatchedOn ?? null;
-  const answered = Boolean(despatched) || Boolean(row.transferredOn);
-  const deemedRefusal = !answered && daysRemaining < 0;
+  const answeredOn = row.transferredOn ?? despatched;
+  const answered = Boolean(answeredOn);
+  // While a further fee is outstanding the clock is stopped (s.7(3)(a)) and dueOn is
+  // EARLIER than the true deadline, which is not yet known. Passing it is therefore not a
+  // deemed refusal and accrues nothing - it used to tell the officer to supply the
+  // information free, with a penalty mounting, on a clock the Act had stopped.
+  const deemedRefusal = !answered && !onFeeHold && daysRemaining < 0;
 
-  const daysLate = despatched
-    ? Math.max(0, daysBetween(row.dueOn, despatched))
-    : Math.max(0, -daysRemaining);
-  const penaltyExposureRupees = answered && daysLate === 0
+  const daysLate = onFeeHold
     ? 0
-    : Math.min(daysLate * RTI_PENALTY.rupeesPerDay, RTI_PENALTY.capRupees);
+    : answeredOn
+      ? Math.max(0, daysBetween(row.dueOn, answeredOn))
+      : Math.max(0, -daysRemaining);
+  const penaltyExposureRupees = Math.min(daysLate * RTI_PENALTY.rupeesPerDay, RTI_PENALTY.capRupees);
 
   const transferDueOn = addCalendarDays(row.receivedOn, RTI_DAYS.transfer);
 
@@ -178,6 +202,8 @@ function warningsFor(
 ): string[] {
   const out: string[] = [];
   const answered = Boolean(row.replyDespatchedOn) || Boolean(row.transferredOn);
+  // On a stopped clock the date is not the deadline (see onFeeHold): no count of days left.
+  const counting = !answered && !derived.onFeeHold;
 
   if (derived.deemedRefusal) {
     const late = -derived.daysRemaining;
@@ -188,7 +214,7 @@ function warningsFor(
         `${Math.min(late * RTI_PENALTY.rupeesPerDay, RTI_PENALTY.capRupees).toLocaleString('en-IN')} ` +
         'so far, recovered from the officer personally.',
     );
-  } else if (!answered && derived.daysRemaining <= 7) {
+  } else if (counting && derived.daysRemaining <= 7) {
     out.push(
       `${derived.daysRemaining} ${derived.daysRemaining === 1 ? 'day' : 'days'} left: the reply ` +
         `must be dispatched by ${row.dueOn}.`,
@@ -216,13 +242,14 @@ function warningsFor(
     }
   }
 
-  if (row.intendsToDiscloseThirdPartyOn && !row.thirdPartyNoticeSentOn) {
+  if (row.intendsToDiscloseThirdPartyOn && !row.thirdPartyNoticeSentOn && !answered) {
     const noticeDue = addCalendarDays(row.receivedOn, RTI_DAYS.thirdPartyNotice);
     const left = daysBetween(today, noticeDue);
     out.push(
-      left < 0
+      (left < 0
         ? `The s.11(1) notice to the third party was due by ${noticeDue} and has not been sent.`
-        : `The s.11(1) notice to the third party is due by ${noticeDue}.`,
+        : `The s.11(1) notice to the third party is due by ${noticeDue}.`) +
+        ' The deadline stays at thirty days until the notice is recorded as sent.',
     );
   }
 

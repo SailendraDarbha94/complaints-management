@@ -163,7 +163,7 @@ async function whatThePagesShow(tx: Tx, ctx: EngineContext) {
   // Inward mail: the Waiting tray, GET /v1/intake.
   const tray = await mail.tray(tx, ctx, 'unfiled');
   // RTI: the register and its clock, split as apps/web/app/rti/page.tsx splits it - a
-  // transferred application is open but never late there.
+  // transferred application, or one waiting for a further fee, is open but never late there.
   const register = await rti.list(tx, ctx, NOW);
   const live = register.filter((r) => !r.closed_at && !r.reply_despatched_on);
   // Follow-ups: the queue, and the Dashboard's "needs attention" drawn from it.
@@ -174,7 +174,7 @@ async function whatThePagesShow(tx: Tx, ctx: EngineContext) {
       cases: list.filter((r) => r.state !== 'closed').length,
       inwardMail: tray.length,
       rti: live.length,
-      rtiLate: live.filter((r) => !r.transferred_on && r.clock.daysRemaining < 0).length,
+      rtiLate: live.filter((r) => !r.transferred_on && !r.clock.onFeeHold && r.clock.daysRemaining < 0).length,
       archive: list.filter((r) => r.state === 'closed').length,
       followUps: q.summary.needsDecision + q.summary.overdue + q.summary.dueToday,
       followUpsOverdue: q.summary.overdue,
@@ -359,6 +359,33 @@ describe('the sidebar’s badges', () => {
     expect(counts).toMatchObject({ rti: 3, rtiLate: 1 });
     // The Dashboard's tiles agree: the late one is the only one past due, none is due soon.
     expect(tiles).toMatchObject({ rtiPending: 3, rtiPastDue: 1, rtiDueWithin7: 0 });
+  });
+
+  it('never calls an application waiting for a further fee late: its clock is stopped', async () => {
+    const c = await freshCouncil();
+    const { counts, tiles, pages, clock, chased } = await c.run(async (tx) => {
+      const { ctx } = c;
+      // Due 1 December with nothing excluded yet; the fee intimated on 5 November is unpaid,
+      // so the true deadline is later and not yet known (s.7(3)(a)).
+      const held = await receiveRti(tx, ctx, '2026-11-01');
+      await rti.intimateFurtherFee(tx, ctx, { rtiRequestId: held.rtiRequestId, amount: 40, intimatedOn: '2026-11-05' }, NOW);
+      const pages = await whatThePagesShow(tx, ctx);
+      const chased = pages.queue.byUrgency.flatMap((g) => g.items).filter((i) => i.rtiRequestId === held.rtiRequestId);
+      return {
+        counts: await navCounts(tx, ctx, TODAY, pages.queue),
+        tiles: (await dashboard(tx, ctx, TODAY, pages.queue)).tiles,
+        pages: pages.counts,
+        clock: (await rti.get(tx, ctx, held.rtiRequestId, NOW))!.clock,
+        chased,
+      };
+    });
+
+    expect(clock).toMatchObject({ onFeeHold: true, deemedRefusal: false, penaltyExposureRupees: 0 });
+    expect(counts).toEqual(pages);
+    expect(counts).toMatchObject({ rti: 1, rtiLate: 0 });
+    expect(tiles).toMatchObject({ rtiPending: 1, rtiPastDue: 0, rtiDueWithin7: 0 });
+    // On Follow-ups only the chase for the fee, not a red statutory deadline.
+    expect(chased.map((i) => i.stage)).toEqual(['rti_await_fee']);
   });
 
   it('counts only its own council', async () => {

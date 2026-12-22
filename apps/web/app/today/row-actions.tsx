@@ -78,11 +78,18 @@ export function RowActions({
   title,
   needsDecision,
   caseFileId,
+  statutory = false,
 }: {
   followUpId: string;
   title: string;
   needsDecision: boolean;
   caseFileId: string | null;
+  /**
+   * A legal deadline - the RTI reply's. No Done and no Drop: the service refuses both, as it
+   * ends only when the reply's dispatch, a transfer or the file's closure is recorded on
+   * the RTI page. Snooze stays, up to the deadline itself.
+   */
+  statutory?: boolean;
 }) {
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [until, setUntil] = useState(() => inDays(7));
@@ -207,15 +214,17 @@ export function RowActions({
         )
       ) : (
         <>
-          <BusyButton
-            type="button"
-            busy={action.pending}
-            disabled={locked}
-            aria-label={`Mark done: ${title}`}
-            onClick={() => post('done', {})}
-          >
-            Done
-          </BusyButton>
+          {!statutory && (
+            <BusyButton
+              type="button"
+              busy={action.pending}
+              disabled={locked}
+              aria-label={`Mark done: ${title}`}
+              onClick={() => post('done', {})}
+            >
+              Done
+            </BusyButton>
+          )}
           <button
             type="button"
             disabled={locked}
@@ -226,14 +235,16 @@ export function RowActions({
           </button>
         </>
       )}
-      <button
-        type="button"
-        disabled={locked}
-        onClick={() => setConfirming('drop')}
-        aria-label={`Drop: ${title}`}
-      >
-        Drop
-      </button>
+      {!statutory && (
+        <button
+          type="button"
+          disabled={locked}
+          onClick={() => setConfirming('drop')}
+          aria-label={`Drop: ${title}`}
+        >
+          Drop
+        </button>
+      )}
       {action.error && <span className="form-error">{action.error}</span>}
     </div>
   );

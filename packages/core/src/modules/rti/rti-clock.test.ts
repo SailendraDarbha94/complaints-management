@@ -16,22 +16,41 @@ const base = {
 
 describe('the statutory period', () => {
   it('is thirty days on an ordinary application (s.7(1))', () => {
-    expect(statutoryPeriodDays({})).toBe(30);
+    expect(statutoryPeriodDays({ receivedOn: '2026-04-01' })).toBe(30);
     expect(predictDueOn({ receivedOn: '2026-04-01' })).toBe('2026-05-01');
   });
 
-  it('is forty days once an intention to disclose third-party information is recorded', () => {
-    // s.11(3). A net gain of ten days only - and the third party may use ten of them.
-    expect(statutoryPeriodDays({ intendsToDiscloseThirdPartyOn: '2026-04-03' })).toBe(40);
-    expect(
-      predictDueOn({ receivedOn: '2026-04-01', intendsToDiscloseThirdPartyOn: '2026-04-03' }),
-    ).toBe('2026-05-11');
+  it('is forty days once the s.11(1) notice has gone, within the thirty days', () => {
+    // s.11(3): forty days "if the third party has been given an opportunity to make
+    // representation". A net gain of ten days only - and the third party may use ten of them.
+    expect(statutoryPeriodDays({ receivedOn: '2026-04-01', thirdPartyNoticeSentOn: '2026-04-05' })).toBe(40);
+    expect(predictDueOn({ receivedOn: '2026-04-01', thirdPartyNoticeSentOn: '2026-04-05' })).toBe('2026-05-11');
+    // On the thirtieth day itself, still in time.
+    expect(statutoryPeriodDays({ receivedOn: '2026-04-01', thirdPartyNoticeSentOn: '2026-05-01' })).toBe(40);
   });
 
-  it('is two days where life or liberty is accepted, and that beats the forty', () => {
+  it('stays thirty days on the intention alone, or with a notice sent after the thirty ran out', () => {
+    // The intention used to lengthen the period by itself, notice or no notice.
+    expect(statutoryPeriodDays({ receivedOn: '2026-04-01' })).toBe(30);
+    expect(statutoryPeriodDays({ receivedOn: '2026-04-01', thirdPartyNoticeSentOn: '2026-05-02' })).toBe(30);
+    // An excluded fee period counts towards "within the thirty days".
     expect(
-      statutoryPeriodDays({ lifeOrLiberty: true, intendsToDiscloseThirdPartyOn: '2026-04-03' }),
-    ).toBe(2);
+      statutoryPeriodDays({
+        receivedOn: '2026-04-01',
+        furtherFeeIntimatedOn: '2026-04-05',
+        furtherFeePaidOn: '2026-04-12',
+        thirdPartyNoticeSentOn: '2026-05-05',
+      }),
+    ).toBe(40);
+  });
+
+  it('is the day after receipt where life or liberty is accepted - never later than 48 hours - and beats the forty', () => {
+    // Received at 16:00 on 1 April, due by 16:00 on the 3rd: "the 3rd" would let an evening
+    // despatch on the 3rd count as on time. The 2nd never can be late.
+    expect(
+      statutoryPeriodDays({ receivedOn: '2026-04-01', lifeOrLiberty: true, thirdPartyNoticeSentOn: '2026-04-01' }),
+    ).toBe(1);
+    expect(predictDueOn({ receivedOn: '2026-04-01', lifeOrLiberty: true })).toBe('2026-04-02');
   });
 
   it('excludes the period a further fee was outstanding, and nothing else (s.7(3)(a))', () => {
@@ -51,6 +70,30 @@ describe('the statutory period', () => {
     expect(predictDueOn({ receivedOn: '2026-04-01', furtherFeeIntimatedOn: '2026-04-05' })).toBe(
       '2026-05-01',
     );
+  });
+});
+
+describe('a stopped clock, and a transfer', () => {
+  it('is not a deemed refusal, and accrues nothing, while a further fee is unpaid past the date shown', () => {
+    // The date shown is the thirty days with nothing excluded yet - earlier than the true
+    // deadline, which is not known until they pay.
+    const clock = rtiClock({ ...base, furtherFeeIntimatedOn: '2026-04-20' }, '2026-05-22');
+    expect(clock.onFeeHold).toBe(true);
+    expect(clock.deemedRefusal).toBe(false);
+    expect(clock.penaltyExposureRupees).toBe(0);
+    expect(clock.warnings.join(' ')).not.toMatch(/deemed refusal|days? left/);
+    expect(clock.warnings.join(' ')).toMatch(/excluded under s\.7\(3\)\(a\)/);
+  });
+
+  it('stops the s.20(1) exposure on the day of a transfer, not on the letter after it', () => {
+    // Transferred on day three; today is three weeks past the date.
+    const onTime = rtiClock({ ...base, transferredOn: '2026-04-04' }, '2026-05-22');
+    expect(onTime.deemedRefusal).toBe(false);
+    expect(onTime.penaltyExposureRupees).toBe(0);
+    // The letter telling the applicant, sent late, changes nothing.
+    expect(rtiClock({ ...base, transferredOn: '2026-04-04', replyDespatchedOn: '2026-05-20' }, '2026-05-22').penaltyExposureRupees).toBe(0);
+    // A transfer made after the date carries the days up to it, and no more.
+    expect(rtiClock({ ...base, transferredOn: '2026-05-05' }, '2026-05-22').penaltyExposureRupees).toBe(4 * 250);
   });
 });
 

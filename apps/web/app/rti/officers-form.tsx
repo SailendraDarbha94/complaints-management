@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { PUBLIC_API_URL } from '@/lib/public-api';
-import { today } from '@/lib/today';
+import { todayInIndia } from '@/lib/today';
 import { BusyButton } from '../components/busy-button';
 import { useAction } from '../components/use-action';
 
@@ -13,7 +13,7 @@ export function OfficersForm({ collapsed }: { collapsed?: boolean }) {
   const [office, setOffice] = useState<'pio' | 'firstAppellateAuthority'>('pio');
   const [fullName, setFullName] = useState('');
   const [designation, setDesignation] = useState('');
-  const [startsOn, setStartsOn] = useState(today);
+  const [startsOn, setStartsOn] = useState(todayInIndia);
 
   if (!open) {
     return (

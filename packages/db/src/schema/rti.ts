@@ -133,8 +133,9 @@ export const rtiRequest = pgTable(
     /**
      * The statutory date, derived in Postgres and never written by the application.
      *
-     *   receipt + 30, or + 40 where s.11 applies, or + 2 for a life-or-liberty request,
-     *   plus any period excluded because a further fee was outstanding.
+     *   receipt + 30, or + 40 once the s.11(1) notice has gone within those 30, or + 1 for
+     *   a life-or-liberty request, plus any period excluded because a further fee was
+     *   outstanding.
      *
      * Generated rather than stored by the service for the same reason `waiting_on` is on
      * case_file: a deadline the application computes is a deadline that can drift from the
@@ -142,19 +143,24 @@ export const rtiRequest = pgTable(
      *
      * Two things it deliberately does NOT do:
      *
-     *   - Forty-eight hours is rendered as two days. An exact timestamp would be correct
-     *     and is not available in a date column; two days is never later than the true
-     *     deadline, which is the safe direction, and at roughly one RTI a month this
-     *     branch may never be used at all.
+     *   - Forty-eight hours is rendered as the day after receipt. An exact timestamp
+     *     would be correct and is not available in a date column; the day after is never
+     *     later than the true deadline, whatever the hour of receipt (two days, as it was
+     *     until migration 0026, was later whenever the reply went out in the evening).
      *   - While a further fee is intimated and UNPAID the exclusion is zero, so the date
      *     shown is EARLIER than the true one. That is also deliberate: an officer who sees
      *     a nearer deadline acts sooner, and the alternative is a deadline that recedes
      *     indefinitely while an unpaid fee sits there.
      */
     dueOn: date('due_on').generatedAlwaysAs(
+      // Forty days only once the s.11(1) notice has gone, within the thirty (migration
+      // 0026): s.11(3) allows them where the third party has been given the opportunity.
       sql`received_on
-          + (CASE WHEN life_or_liberty THEN 2
-                  WHEN intends_to_disclose_third_party_on IS NOT NULL THEN 40
+          + (CASE WHEN life_or_liberty THEN 1
+                  WHEN third_party_notice_sent_on IS NOT NULL
+                       AND third_party_notice_sent_on
+                           <= received_on + 30 + COALESCE(further_fee_paid_on - further_fee_intimated_on, 0)
+                    THEN 40
                   ELSE 30 END)
           + COALESCE(further_fee_paid_on - further_fee_intimated_on, 0)`,
     ),

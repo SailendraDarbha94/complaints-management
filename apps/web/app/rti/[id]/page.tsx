@@ -12,7 +12,9 @@ import {
   formatDate,
   label,
 } from '@/lib/labels';
-import { DecisionForm, FeeAndTransfer, ReplyPanel, ThirdPartySteps } from './rti-actions';
+import { rtiReminderHint } from '@/lib/reminder-hint';
+import { RowActions, RowActionsScope } from '@/app/today/row-actions';
+import { CloseFile, DecisionForm, FeeAndTransfer, ReplyPanel, ThirdPartySteps } from './rti-actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +63,7 @@ export default async function RtiFilePage({ params }: { params: Promise<{ id: st
         </div>
       </header>
 
-      <Clock clock={clock} answered={answered} despatchedOn={r.reply_despatched_on} />
+      <Clock clock={clock} answered={answered} despatchedOn={r.reply_despatched_on} feeAmount={r.further_fee_amount} />
 
       {clock.warnings.map((w) => (
         <div className={`rti-warn ${w.includes('AFTER the statutory') || clock.deemedRefusal ? 'grave' : ''}`} key={w}>
@@ -249,17 +251,36 @@ export default async function RtiFilePage({ params }: { params: Promise<{ id: st
               {file.followups.length === 0 ? (
                 <p className="rti-hint">Nothing outstanding on this file.</p>
               ) : (
-                file.followups.map((f) => (
-                  <div className="followup-row" key={f.id}>
-                    <strong>{label(RTI_STAGE_LABEL, f.stage)}</strong>
-                    <span className="meta">
-                      {f.title} &middot; due {formatDate(f.due_on)}
-                    </span>
-                  </div>
-                ))
+                // As on a case page: what ends each one, and the same buttons as Follow-ups -
+                // no Done or Drop on the legal deadline, which ends only by the steps above.
+                <RowActionsScope>
+                  <ul className="plain">
+                  {file.followups.map((f) => {
+                    const hint = rtiReminderHint(f.stage, Boolean(r.transferred_on));
+                    return (
+                      <li className="followup-row" key={f.id}>
+                        <strong>{label(RTI_STAGE_LABEL, f.stage)}</strong>
+                        <span className="meta">
+                          {f.title} &middot; due {formatDate(f.due_on)}
+                        </span>
+                        {hint && <p className="followup-hint">{hint}</p>}
+                        <RowActions
+                          followUpId={f.id}
+                          title={f.title}
+                          needsDecision={false}
+                          caseFileId={null}
+                          statutory={f.is_statutory}
+                        />
+                      </li>
+                    );
+                  })}
+                  </ul>
+                </RowActionsScope>
               )}
             </div>
           </section>
+
+          <CloseFile rtiRequestId={r.id} closedAt={r.closed_at} closureNote={r.closure_note} />
 
           {file.letters.length > 0 && (
             <section className="panel">
@@ -290,12 +311,16 @@ function Clock({
   clock,
   answered,
   despatchedOn,
+  feeAmount,
 }: {
   clock: RtiFile['clock'];
   answered: boolean;
   despatchedOn: string | null;
+  feeAmount: string | number | null;
 }) {
-  const tone = clock.daysRemaining < 0 ? 'is-late' : clock.daysRemaining <= 7 ? 'is-soon' : '';
+  // A stopped clock is neither late nor soon: its date is earlier than the true deadline,
+  // which is not known until the fee is paid (rti-clock.ts onFeeHold).
+  const tone = clock.onFeeHold ? '' : clock.daysRemaining < 0 ? 'is-late' : clock.daysRemaining <= 7 ? 'is-soon' : '';
 
   return (
     <div className={`rti-clock ${answered ? '' : tone}`}>
@@ -309,7 +334,12 @@ function Clock({
           ) : (
             'Transferred out'
           )
-        ) : clock.daysRemaining < 0 ? (
+        ) : clock.onFeeHold ? (
+          <>
+            <strong>Clock stopped</strong> until the further fee{feeAmount ? ` of Rs ${feeAmount}` : ''} is
+            paid (s.7(3)(a)). The date moves out by the days it takes them.
+          </>
+        ) : clock.deemedRefusal ? (
           <>
             <strong>{-clock.daysRemaining} days over.</strong> Deemed refused under s.7(2),
             and free of charge under s.7(6).
