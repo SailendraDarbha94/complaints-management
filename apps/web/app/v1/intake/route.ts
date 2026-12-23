@@ -31,7 +31,16 @@ export const GET = withAuth(async ({ req, tx, ctx, services }) => {
   // Which of them looks like a dentist's reply to an ethics notice - also among the ones set
   // aside, where the sender rule puts a reply that came straight to the mailbox. Not for
   // the filed tray: a filed message is on a case or under a notice already.
-  const noticeHints = status === 'filed' ? new Map() : await services.ethicsMail.hintsFor(tx, ctx, messages);
+  // Nor for a copy of a letter the Council itself sent: it quotes the notice's number because
+  // it is the notice, not an answer to it.
+  const noticeHints =
+    status === 'filed'
+      ? new Map()
+      : await services.ethicsMail.hintsFor(
+          tx,
+          ctx,
+          messages.filter((m) => !m.councilCopy),
+        );
   return {
     status,
     messages: messages.map((m) => ({
