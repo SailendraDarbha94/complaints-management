@@ -41,8 +41,8 @@ function CountBadge({ badge }: { badge: NavBadge }) {
 }
 
 /**
- * What the wide column and the narrow menu sheet both hold: the register's name, the seven
- * pages - five with a count beside them - and who is signed in with Log out under them.
+ * What the wide column and the narrow menu sheet both hold: the register's name, the eight
+ * pages - six with a count beside them - and who is signed in with Log out under them.
  *
  * The two lines at the top are plain text, not a heading: each page's own large title stays
  * its only h1.
@@ -111,7 +111,7 @@ export function SidebarContent({
  * decides where).
  *
  * - First, a "Skip to content" link, hidden until focused, so the keyboard does not walk
- *   eight controls on every page.
+ *   nine controls on every page.
  * - Wide screens: a fixed column (the aside).
  * - Narrow screens: a top bar with the section's name and a menu button that opens the same
  *   content in a native modal <dialog> from the left. The dialog traps focus and closes on

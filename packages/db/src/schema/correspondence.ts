@@ -95,6 +95,12 @@ export const correspondence = pgTable(
      * enforced.
      */
     rtiRequestId: uuid('rti_request_id'),
+    /**
+     * An ethics notice's own letter, and any reply to it (migration 0027). Such a row
+     * carries no case and no RTI application. The foreign key is declared in 0027, not
+     * here, for the reason given above: ethics.ts references this table.
+     */
+    ethicsNoticeId: uuid('ethics_notice_id'),
     kind: correspondenceKindEnum('kind').notNull(),
     direction: contactDirectionEnum('direction').notNull(),
 
@@ -178,6 +184,8 @@ export const document = pgTable(
     caseFileId: uuid('case_file_id').references(() => caseFile.id, { onDelete: 'restrict' }),
     /** The RTI application this belongs to, where it is not a case document. FK in 0011. */
     rtiRequestId: uuid('rti_request_id'),
+    /** The ethics notice this is evidence for, or a reply to. FK in 0027. */
+    ethicsNoticeId: uuid('ethics_notice_id'),
     title: text('title').notNull(),
     documentClass: documentClassEnum('document_class').notNull().default('complaint_material'),
     /**

@@ -194,6 +194,7 @@ export const DOCUMENT_CLASS_WORDS: Readonly<Record<DocumentClass, string>> = {
   outbound_letter: 'Outgoing letter',
   service_proof: 'Proof of service',
   legacy_register_extract: 'Page from the register',
+  violation_evidence: 'Evidence of the violation',
   other: 'Other',
 };
 

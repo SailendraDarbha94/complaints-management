@@ -101,6 +101,13 @@ export const mailMessage = pgTable(
     }),
     suggestionNote: text('suggestion_note'),
     /**
+     * The ethics notice this message was filed under (migration 0027): a dentist's reply.
+     * Never set together with caseFileId. The FK is declared in 0027, not here, so this
+     * module does not import ethics.ts for one nullable anchor. Which notice an unfiled
+     * message might answer is worked out when it is read (EthicsMailService), not stored.
+     */
+    ethicsNoticeId: uuid('ethics_notice_id'),
+    /**
      * When the officer said this is NOT a copy of the Council's own letter, although its
      * addresses made it look like one (migration 0020). Set, it is ordinary mail.
      */
@@ -145,7 +152,12 @@ export const mailMessage = pgTable(
     ),
     check(
       'mail_filed_needs_case',
-      sql`status <> 'filed' OR (case_file_id IS NOT NULL AND filed_at IS NOT NULL)`,
+      // 0027: filed on a case OR under an ethics notice.
+      sql`status <> 'filed' OR ((case_file_id IS NOT NULL OR ethics_notice_id IS NOT NULL) AND filed_at IS NOT NULL)`,
+    ),
+    check(
+      'mail_message_ethics_notice_alone',
+      sql`ethics_notice_id IS NULL OR case_file_id IS NULL`,
     ),
     check(
       'mail_message_sender_check_known',

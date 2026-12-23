@@ -6,6 +6,7 @@ import { KSDC_CONFIG } from '@ksdc/config';
 import { FollowupService, type EngineContext } from '../followups/followup.service.js';
 import { CaseIntakeService } from '../cases/case-intake.service.js';
 import { DocumentsService } from './documents.service.js';
+import { EthicsService } from '../ethics/ethics.service.js';
 import { LocalStorage, UnsupportedFileError, sniff, verifyStorageToken } from './storage.js';
 import { backfillPageCounts, countPages, tiffPages } from './page-count.js';
 import { describeOutcome, parseArgs } from '../../../scripts/count-pages.js';
@@ -569,5 +570,143 @@ describe('the one-off count of papers filed before pages were counted (documents
     expect(describeOutcome({ total: 0, counted: 0, uncounted: 0, applied: false }, false)).toEqual([
       'Every paper on file already has its pages counted. Nothing to do.',
     ]);
+  });
+});
+
+describe('a paper on an ethics notice', () => {
+  // The register of ethics notices has no cases. Its proof - a screenshot of the
+  // advertisement - hangs off the notice itself.
+  const ethics = new EthicsService();
+
+  async function newNotice(tx: Tx, dentistName: string) {
+    return ethics.open(
+      tx,
+      ctx,
+      {
+        foundOn: '2026-12-01',
+        source: 'council_noticed',
+        dentistName,
+        violations: [{ code: 'advert_rebates' }],
+        whatWasFound: 'An invented advertisement.',
+        asksToStop: true,
+        asksForExplanation: false,
+      },
+      new Date('2026-12-03T06:00:00Z'),
+    );
+  }
+
+  async function stage(bytes: Buffer) {
+    const ticket = await documents.requestUpload('image/png');
+    await storage.write(ticket.storageKey, bytes);
+    return ticket.storageKey;
+  }
+
+  it('is filed on the notice as evidence, and listed on its page', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const { ethicsNoticeId } = await newNotice(tx, 'Dr. Evidence Dentist');
+      const done = await documents.commit(tx, ctx, {
+        ethicsNoticeId,
+        storageKey: await stage(PNG),
+        title: 'Screenshot of the advertisement',
+        originalFilename: 'advert.png',
+      });
+
+      const row = await tx.execute<{ case_file_id: string | null; ethics_notice_id: string; document_class: string }>(sql`
+        SELECT case_file_id, ethics_notice_id, document_class::text FROM document WHERE id = ${done.documentId}::uuid
+      `);
+      expect(row.rows[0]).toEqual({
+        case_file_id: null,
+        ethics_notice_id: ethicsNoticeId,
+        document_class: 'violation_evidence',
+      });
+
+      const file = await ethics.get(tx, ctx, ethicsNoticeId);
+      expect(file!.documents).toHaveLength(1);
+      expect(file!.documents[0]).toMatchObject({
+        id: done.documentId,
+        title: 'Screenshot of the advertisement',
+        document_class: 'violation_evidence',
+        original_filename: 'advert.png',
+        mime_type: 'image/png',
+        status: 'stored',
+      });
+
+      // And it opens like any other document, with the link logged.
+      const link = await documents.downloadUrl(tx, ctx, { documentId: done.documentId });
+      expect(link.filename).toBe('advert.png');
+    });
+  });
+
+  it('can still be added after the notice has gone: a reply, a postal receipt', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const { ethicsNoticeId } = await newNotice(tx, 'Dr. Receipt Dentist');
+      await ethics.recordSent(
+        tx,
+        ctx,
+        { ethicsNoticeId, sentOn: '2026-12-02', sentBy: 'registered_post_ad' },
+        new Date('2026-12-03T06:00:00Z'),
+      );
+      const done = await documents.commit(tx, ctx, {
+        ethicsNoticeId,
+        storageKey: await stage(PDF),
+        title: 'Postal receipt',
+        originalFilename: 'receipt.pdf',
+        documentClass: 'service_proof',
+      });
+      expect((await ethics.get(tx, ctx, ethicsNoticeId))!.documents.map((d) => d.id)).toEqual([done.documentId]);
+    });
+  });
+
+  it('is refused on a cancelled notice, on no notice, and on a case and a notice at once', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const { ethicsNoticeId } = await newNotice(tx, 'Dr. Cancelled Dentist');
+      await ethics.cancel(tx, ctx, { ethicsNoticeId, reason: 'Entered twice' });
+      const args = { title: 'x', originalFilename: 'x.png' };
+
+      await expect(
+        documents.commit(tx, ctx, { ethicsNoticeId, storageKey: await stage(PNG), ...args }),
+      ).rejects.toThrow(/was cancelled/);
+      await expect(
+        documents.commit(tx, ctx, { ethicsNoticeId: crypto.randomUUID(), storageKey: await stage(PNG), ...args }),
+      ).rejects.toThrow(/not in the register/);
+
+      const { caseFileId } = await newCase(tx);
+      await expect(
+        documents.commit(tx, ctx, { caseFileId, ethicsNoticeId, storageKey: await stage(PNG), ...args }),
+      ).rejects.toThrow(/exactly one/);
+      await expect(documents.commit(tx, ctx, { storageKey: await stage(PNG), ...args })).rejects.toThrow(/exactly one/);
+    });
+  });
+
+  it('keeps a new version of a paper on the notice it belongs to', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const a = await newNotice(tx, 'Dr. Version Dentist A');
+      const b = await newNotice(tx, 'Dr. Version Dentist B');
+      const first = await documents.commit(tx, ctx, {
+        ethicsNoticeId: a.ethicsNoticeId,
+        storageKey: await stage(PNG),
+        title: 'Screenshot',
+        originalFilename: 'one.png',
+      });
+      // A second version, on the right notice.
+      await documents.commit(tx, ctx, {
+        ethicsNoticeId: a.ethicsNoticeId,
+        documentId: first.documentId,
+        storageKey: await stage(JPEG),
+        title: 'Screenshot',
+        originalFilename: 'two.jpg',
+      });
+      expect((await ethics.get(tx, ctx, a.ethicsNoticeId))!.documents[0]!.original_filename).toBe('two.jpg');
+      // Not on another notice's document.
+      await expect(
+        documents.commit(tx, ctx, {
+          ethicsNoticeId: b.ethicsNoticeId,
+          documentId: first.documentId,
+          storageKey: await stage(PNG),
+          title: 'Screenshot',
+          originalFilename: 'three.png',
+        }),
+      ).rejects.toThrow(/not on this notice/);
+    });
   });
 });

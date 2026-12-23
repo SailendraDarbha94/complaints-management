@@ -16,5 +16,8 @@ export const GET = withAuth<{ id: string }>(async ({ params, tx, ctx, services }
   const found = await services.mail.get(tx, ctx, params.id);
   if (!found) return { message: null, suggestion: null, assistant };
   const suggestions = await services.assistant.latestFor(tx, ctx, [params.id]);
-  return { ...found, suggestion: suggestions.get(params.id) ?? null, assistant };
+  // Whether it looks like a dentist's reply to an ethics notice, or is already filed under
+  // one. Worked out now, not kept from arrival: see EthicsMailService.
+  const notices = await services.ethicsMail.forMessage(tx, ctx, params.id);
+  return { ...found, notices, suggestion: suggestions.get(params.id) ?? null, assistant };
 });

@@ -1,6 +1,10 @@
 import {
   CLOSURE_REASON_WORDS,
   DOCUMENT_CLASS_WORDS,
+  ETHICS_EMAIL_SOURCE_WORDS,
+  ETHICS_MEDIUM_WORDS,
+  ETHICS_OUTCOME_WORDS,
+  ETHICS_SOURCE_WORDS,
   LETTER_WORDS,
   PARTY_ROLE_WORDS,
   PAST_EVENT_WORDS,
@@ -161,6 +165,27 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+// ─── Ethics notices ──────────────────────────────────────────────────────────
+
+/** The register's own words (@ksdc/contracts, ethics.ts), so the list and a notice agree. */
+export const ETHICS_SOURCE_LABEL: Record<string, string> = ETHICS_SOURCE_WORDS;
+export const ETHICS_MEDIUM_LABEL: Record<string, string> = ETHICS_MEDIUM_WORDS;
+export const ETHICS_EMAIL_SOURCE_LABEL: Record<string, string> = ETHICS_EMAIL_SOURCE_WORDS;
+export const ETHICS_OUTCOME_LABEL: Record<string, string> = ETHICS_OUTCOME_WORDS;
+
+/**
+ * The kinds of paper on a notice, in a notice's own words: what a complaint calls "the
+ * dentist's explanation" is, here, whatever the dentist sent back. In the order the upload
+ * form offers them, the first one chosen.
+ */
+export const ETHICS_DOCUMENT_KINDS: ReadonlyArray<readonly [string, string]> = [
+  ['violation_evidence', 'Evidence of the violation'],
+  ['respondent_explanation', "The dentist's reply"],
+  ['service_proof', 'Proof that it was sent'],
+  ['other', 'Other'],
+];
+export const ETHICS_DOCUMENT_LABEL: Record<string, string> = Object.fromEntries(ETHICS_DOCUMENT_KINDS);
 
 // ─── RTI ─────────────────────────────────────────────────────────────────────
 

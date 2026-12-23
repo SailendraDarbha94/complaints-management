@@ -537,3 +537,79 @@ describe('screens.css, second half', () => {
     expect(mono).toEqual(['.mono']);
   });
 });
+
+describe('a reply to an ethics notice, in Inward mail', () => {
+  const NOTICE = '77777777-7777-4777-8777-777777777777';
+  const candidate = {
+    ethicsNoticeId: NOTICE,
+    noticeNo: 'KSDC/ETH/2026-27/0007',
+    dentistName: 'Dr. Invented Dentist',
+    sentOn: '2026-12-20',
+    statusWords: 'Sent, no reply recorded',
+    because: 'The subject quotes KSDC/ETH/2026-27/0007.',
+  };
+  const choice = { ethicsNoticeId: NOTICE, noticeNo: candidate.noticeNo, dentistName: candidate.dentistName, sentOn: candidate.sentOn };
+  const other = { ethicsNoticeId: '88888888-8888-4888-8888-888888888888', noticeNo: 'KSDC/ETH/2026-27/0003', dentistName: 'Dr. Another Dentist', sentOn: '2026-12-01' };
+
+  it('marks the tray card, with why, and sends the officer to the message to file it', async () => {
+    const card = { ...message().message!, id: M1, ethics_notice: { ethicsNoticeId: NOTICE, noticeNo: candidate.noticeNo, because: candidate.because } };
+    st.tray = { status: 'unfiled', messages: [card] };
+    const TrayPage = (await import('@/app/intake/page')).default;
+    const html = render(await TrayPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('<span class="chip">Reply to an ethics notice?</span>');
+    expect(html).toContain('The subject quotes KSDC/ETH/2026-27/0007.');
+    expect(html).toContain(`href="/intake/${M1}#notice-reply"`);
+    expect(html).toContain('Open it to file it under KSDC/ETH/2026-27/0007');
+  });
+
+  it('offers the notice first on the message page, and a different one folded away', async () => {
+    st.message = { ...message({ id: M1 }), notices: { candidates: [candidate], filedOn: null, sent: [choice, other] } };
+    const Page = (await import('@/app/intake/[id]/page')).default;
+    const html = render(await Page({ params: Promise.resolve({ id: M1 }), searchParams: Promise.resolve({}) }));
+    expect(html).toContain('A reply to an ethics notice?');
+    expect(html).toContain(`href="/ethics/${NOTICE}"`);
+    expect(html).toContain('File as the reply to this notice');
+    expect(html).toContain('It is a reply to a different notice');
+    // The one already offered is not repeated in the list of others.
+    expect(html).toContain(`<option value="${other.ethicsNoticeId}">`);
+    expect(html).not.toContain(`<option value="${NOTICE}">`);
+    // It comes before the complaint buttons: this message is probably not a complaint.
+    expect(html.indexOf('id="notice-reply"')).toBeGreaterThan(-1);
+    expect(html.indexOf('id="notice-reply"')).toBeLessThan(html.indexOf('Open a case'));
+  });
+
+  it('keeps it folded away at the end when the message names no notice, and shows nothing with no notices sent', async () => {
+    const Page = (await import('@/app/intake/[id]/page')).default;
+    st.message = { ...message({ id: M1 }), notices: { candidates: [], filedOn: null, sent: [choice] } };
+    let html = render(await Page({ params: Promise.resolve({ id: M1 }), searchParams: Promise.resolve({}) }));
+    expect(html).not.toContain('A reply to an ethics notice?');
+    expect(html).toContain('This is a reply to an ethics notice');
+    expect(html.indexOf('id="notice-reply"')).toBeGreaterThan(html.indexOf('Open a case'));
+
+    st.message = { ...message({ id: M1 }), notices: { candidates: [], filedOn: null, sent: [] } };
+    html = render(await Page({ params: Promise.resolve({ id: M1 }), searchParams: Promise.resolve({}) }));
+    expect(html).not.toContain('id="notice-reply"');
+    // And a route that does not send the field yet draws the page as before.
+    st.message = message({ id: M1 });
+    html = render(await Page({ params: Promise.resolve({ id: M1 }), searchParams: Promise.resolve({}) }));
+    expect(html).not.toContain('id="notice-reply"');
+  });
+
+  it('says where a message filed under a notice went, and offers nothing more', async () => {
+    const filed = message({ id: M1, status: 'filed', matched_rung: 'officer' });
+    filed.attachments[0]!.document_id = 'd1';
+    filed.attachments[0]!.document_status = 'stored';
+    st.message = {
+      ...filed,
+      notices: { candidates: [], filedOn: { ethicsNoticeId: NOTICE, noticeNo: candidate.noticeNo, dentistName: candidate.dentistName }, sent: [] },
+    };
+    const Page = (await import('@/app/intake/[id]/page')).default;
+    const html = render(await Page({ params: Promise.resolve({ id: M1 }), searchParams: Promise.resolve({}) }));
+    const flat = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(flat).toContain('Already filed Under ethics notice KSDC/ETH/2026-27/0007 , as the reply from Dr. Invented Dentist.');
+    expect(html).toContain(`href="/ethics/${NOTICE}"`);
+    expect(flat).toContain('On the notice');
+    expect(flat).not.toContain('On the case file');
+    expect(html).not.toContain('id="notice-reply"');
+  });
+});

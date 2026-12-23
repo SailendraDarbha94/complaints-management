@@ -23,6 +23,7 @@ const COUNTS: NavCounts = {
   inwardMail: 2,
   rti: 3,
   rtiLate: 1,
+  ethics: 2,
   archive: 31,
   followUps: 13,
   followUpsOverdue: 9,
@@ -93,7 +94,7 @@ describe('navBadge', () => {
   });
 
   it('shows zero as "0", marked to be drawn quieter, and says it', () => {
-    const zero: NavCounts = { cases: 0, inwardMail: 0, rti: 0, rtiLate: 0, archive: 0, followUps: 0, followUpsOverdue: 0 };
+    const zero: NavCounts = { cases: 0, inwardMail: 0, rti: 0, rtiLate: 0, ethics: 0, archive: 0, followUps: 0, followUpsOverdue: 0 };
     expect(navBadge(item('RTI'), zero)).toEqual({ text: '0', words: '0 open', late: false, zero: true });
     expect(navBadge(item('Follow-ups'), zero)).toEqual({ text: '0', words: '0 need you', late: false, zero: true });
     expect(navBadge(item('Inward mail'), zero)?.words).toBe('0 waiting');

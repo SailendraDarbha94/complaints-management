@@ -3,12 +3,19 @@ import { errorMessageOf } from './error-message';
 import type {
   CaseHistory,
   CommitteeMemberChoice,
+  EthicsEmailSource,
+  EthicsMedium,
+  EthicsOutcome,
+  EthicsSource,
+  EthicsStatus,
+  EthicsViolationCited,
   HistoryCopy,
   IssuedCopySummary,
   OpenedIssuedCopy,
   MailSuggestionConfidence,
   MailSuggestionDecision,
   MailSuggestionStatus,
+  ServiceMode,
   TimelineItem,
 } from '@ksdc/contracts';
 
@@ -112,6 +119,10 @@ export interface DashboardTiles {
   rtiPending: number;
   rtiDueWithin7: number;
   rtiPastDue: number;
+  /** Ethics notices entered and not yet sent. */
+  ethicsUnsent: number;
+  /** Of those, with no email address to send to. */
+  ethicsEmailNeeded: number;
   closedThisYear: number;
   mailWaiting: number;
   mailUnconfirmed: number;
@@ -454,6 +465,106 @@ export interface RtiFile {
   officers: { pio: RtiOfficeHolder | null; firstAppellateAuthority: RtiOfficeHolder | null };
 }
 
+// ─── Ethics notices ──────────────────────────────────────────────────────────
+//
+// Hand-written to mirror @ksdc/core's EthicsService, like the rest of this file. Dates are
+// 'YYYY-MM-DD' strings; timestamps arrive as ISO strings.
+
+export interface EthicsNotice {
+  id: string;
+  notice_no: string;
+  fiscal_year: string;
+  register_sl_no: number;
+  found_on: string;
+  source: EthicsSource;
+  source_note: string | null;
+  dentist_name: string;
+  registration_no: string | null;
+  clinic_name: string | null;
+  place: string | null;
+  address_lines: string[];
+  email: string | null;
+  mobile: string | null;
+  email_source: EthicsEmailSource | null;
+  email_source_note: string | null;
+  search_notes: string | null;
+  violations: EthicsViolationCited[];
+  what_was_found: string;
+  medium: EthicsMedium | null;
+  link: string | null;
+  asks_to_stop: boolean;
+  asks_for_explanation: boolean;
+  reply_days: number;
+  sent_on: string | null;
+  sent_by: ServiceMode | null;
+  reply_received_on: string | null;
+  outcome: EthicsOutcome | null;
+  outcome_note: string | null;
+  outcome_on: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  created_at: string;
+}
+
+export type EthicsNoticeListRow = EthicsNotice & { status: EthicsStatus; status_words: string };
+
+/** The list a notice is ticked from, and the days it gives unless the officer changes it. */
+export interface EthicsOptions {
+  violations: Array<{ code: string; label: string; clauses: string[] }>;
+  replyDays: number;
+}
+
+/** What the register already knows about a dentist, and where it knows it from. */
+export interface KnownDentist {
+  from: 'notice' | 'register' | 'case';
+  ref: string | null;
+  name: string;
+  registrationNo: string | null;
+  clinicName: string | null;
+  place: string | null;
+  addressLines: string[];
+  email: string | null;
+  mobile: string | null;
+}
+
+export interface EthicsNoticeFile {
+  notice: EthicsNotice;
+  status: EthicsStatus;
+  statusWords: string;
+  letter: { id: string; subject: string; body: string; sentAt: string | null; despatchNo: string | null } | null;
+  replies: Array<{ id: string; receivedAt: string | null; fromEmail: string | null; subject: string; body: string }>;
+  documents: Array<{
+    id: string;
+    title: string;
+    document_class: string;
+    status: string;
+    original_filename: string;
+    mime_type: string;
+    size_bytes: string;
+    created_at: string;
+  }>;
+  earlier: Array<{
+    id: string;
+    notice_no: string;
+    sent_on: string | null;
+    violations: EthicsViolationCited[];
+    status_words: string;
+    same_registration: boolean;
+  }>;
+  cases: Array<{ id: string; case_number: string; same_registration: boolean }>;
+  known: KnownDentist[];
+  options: EthicsOptions;
+}
+
+export interface EthicsNoticeDraft {
+  correspondenceId: string | null;
+  subject: string;
+  body: string;
+  edited: boolean;
+  outOfDate: boolean;
+  composedOn: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -614,6 +725,12 @@ export interface TrayCard {
   /** Why it was set aside, by the officer or on arrival. Null unless it was. */
   dismissed_reason?: string | null;
   /**
+   * Set when the message looks like a dentist's reply to an ethics notice: it quotes the
+   * notice's number, or comes from the address it went to. A suggestion only; the message
+   * page files it. Not sent for the filed tray.
+   */
+  ethics_notice?: { ethicsNoticeId: string; noticeNo: string; because: string } | null;
+  /**
    * What the mail assistant suggests for this message, if it has read it. Null when it has
    * not - switched off, over its daily limit, or the message filed or set itself aside
    * before it was asked.
@@ -664,6 +781,36 @@ export interface TrayMessage {
   suggestion: MailSuggestionView | null;
   /** Whether "Ask the assistant" can be offered, and if not, why not in plain words. */
   assistant: AssistantState;
+  /**
+   * Ethics notices: the ones this message looks like a reply to, every sent notice (for a
+   * reply that names none), and - once filed under one - which. Optional on the wire, like
+   * the card's newer fields.
+   */
+  notices?: { candidates: NoticeCandidate[]; filedOn: FiledNotice | null; sent: NoticeChoice[] };
+}
+
+/** An ethics notice a message looks like a reply to (@ksdc/core, EthicsMailService). */
+export interface NoticeCandidate {
+  ethicsNoticeId: string;
+  noticeNo: string;
+  dentistName: string;
+  sentOn: string;
+  statusWords: string;
+  /** Why it is offered, in the officer's words. */
+  because: string;
+}
+
+export interface NoticeChoice {
+  ethicsNoticeId: string;
+  noticeNo: string;
+  dentistName: string;
+  sentOn: string;
+}
+
+export interface FiledNotice {
+  ethicsNoticeId: string;
+  noticeNo: string;
+  dentistName: string;
 }
 
 // ─── Copies of the Council's own letters ─────────────────────────────────────
@@ -983,6 +1130,24 @@ export function fetchRtiRegister(): Promise<{ requests: Array<RtiRequest & { clo
 
 export function fetchRtiFile(id: string): Promise<RtiFile> {
   return get<RtiFile>(`/rti/${id}`);
+}
+
+export function fetchEthicsRegister(): Promise<{ notices: EthicsNoticeListRow[]; options: EthicsOptions }> {
+  return get<{ notices: EthicsNoticeListRow[]; options: EthicsOptions }>('/ethics');
+}
+
+export function fetchEthicsNotice(id: string): Promise<EthicsNoticeFile> {
+  return get<EthicsNoticeFile>(`/ethics/${id}`);
+}
+
+/** The notice's wording as it stands. Reading it stores nothing. */
+export function fetchEthicsDraft(id: string): Promise<EthicsNoticeDraft> {
+  return get<EthicsNoticeDraft>(`/ethics/${id}/notice`);
+}
+
+/** True when the failure is "there is no such thing", rather than "something broke". */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
 }
 
 export function fetchRtiOfficers(): Promise<{

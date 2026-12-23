@@ -5,6 +5,7 @@ import {
   FOLLOWUP_STAGES,
   type FollowupStage,
 } from '@ksdc/contracts';
+import { DEFAULT_ETHICS, ethicsConfigSchema, type EthicsConfig } from './ethics.js';
 
 /**
  * Per-council configuration is ONE validated JSONB document plus a checked-in seed file —
@@ -149,9 +150,21 @@ export const councilConfigSchema = z.object({
     caseRecordsYears: z.number().int().min(1).nullable(),
     backupYears: z.number().int().min(1),
   }),
+
+  /**
+   * Ethics notices: what one can cite and what it says (ethics.ts). Optional, and absent
+   * from every configuration stored before the register existed - the shipped default,
+   * which is the national Code of Ethics, then applies. See ethicsConfigFor().
+   */
+  ethics: ethicsConfigSchema.optional(),
 });
 
 export type CouncilConfig = z.infer<typeof councilConfigSchema>;
+
+/** The council's own ethics list and wording, or the shipped default where it set none. */
+export function ethicsConfigFor(config: CouncilConfig): EthicsConfig {
+  return config.ethics ?? DEFAULT_ETHICS;
+}
 
 export function parseCouncilConfig(input: unknown): CouncilConfig {
   return councilConfigSchema.parse(input);

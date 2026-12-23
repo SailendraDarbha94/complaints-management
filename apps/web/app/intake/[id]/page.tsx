@@ -23,6 +23,7 @@ import {
 import { copyQueryOf, planErrorText } from '@/lib/council-copy';
 import { PendingLink } from '@/app/components/pending-link';
 import { MessageActions } from './message-actions';
+import { NoticeReply } from './notice-reply';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +65,9 @@ export default async function MessagePage({
   if (!data.message) notFound();
 
   const m = data.message;
+  // Ethics notices: what it may be a reply to, or the notice it is already filed under.
+  const noticeCandidates = data.notices?.candidates ?? [];
+  const filedNotice = data.notices?.filedOn ?? null;
   // A copy of a letter the Council itself sent. It is filed from its own panel, against the
   // case it belongs to, and never opened as a complaint (see council-copy.ts in core).
   const copy = m.councilCopy ?? null;
@@ -202,6 +206,16 @@ export default async function MessagePage({
           </span>
         </div>
       )}
+      {m.status === 'filed' && filedNotice && (
+        <div className="banner banner-ok">
+          <span className="tag">Already filed</span>
+          <span>
+            Under ethics notice{' '}
+            <PendingLink href={`/ethics/${filedNotice.ethicsNoticeId}` as Route}>{filedNotice.noticeNo}</PendingLink>
+            , as the reply from {filedNotice.dentistName}.
+          </span>
+        </div>
+      )}
       {m.status === 'dismissed' && (
         <div className="banner banner-demo">
           <span className="tag">Set aside</span>
@@ -299,7 +313,7 @@ export default async function MessagePage({
                                 <span className="meta">{a.skipped_reason}</span>
                               </>
                             ) : a.document_id ? (
-                              'On the case file'
+                              filedNotice ? 'On the notice' : 'On the case file'
                             ) : a.skipped_reason ? (
                               <>
                                 Not stored
@@ -309,6 +323,9 @@ export default async function MessagePage({
                               // The reader never puts a file on a cancelled case, so the
                               // "within a few minutes" below would be a promise not kept.
                               'Kept with the message; the case it is on was cancelled'
+                            ) : m.status === 'filed' && filedNotice ? (
+                              // Nothing retries a file for a notice: said plainly, with the way out.
+                              'Kept with the message; it did not reach the notice. Save it and file it on the notice by hand.'
                             ) : m.status === 'filed' ? (
                               // Filed, but the file store did not take it last time. The
                               // reader retries it; saying "when you file this"
@@ -329,6 +346,15 @@ export default async function MessagePage({
         </div>
 
         <div className="case-side">
+          {/* First where it is likely: a message that quotes a notice is not a complaint. */}
+          {m.status !== 'filed' && noticeCandidates.length > 0 && (
+            <NoticeReply
+              messageId={m.id}
+              candidates={noticeCandidates}
+              sent={data.notices?.sent ?? []}
+              setAside={m.status === 'dismissed'}
+            />
+          )}
           <MessageActions
             // A fresh reading ("Ask the assistant", "Ask again") remounts the forms, so they
             // take up the new suggestion's summary and complainant instead of keeping the
@@ -355,6 +381,16 @@ export default async function MessagePage({
                 : null
             }
           />
+
+          {/* Otherwise last, folded away: for the reply that names no notice. */}
+          {m.status !== 'filed' && noticeCandidates.length === 0 && (
+            <NoticeReply
+              messageId={m.id}
+              candidates={[]}
+              sent={data.notices?.sent ?? []}
+              setAside={m.status === 'dismissed'}
+            />
+          )}
 
           <section className="panel">
             <div className="panel-head">

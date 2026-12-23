@@ -28,9 +28,17 @@ export const GET = withAuth(async ({ req, tx, ctx, services }) => {
     ctx,
     messages.map((m) => m.id),
   );
+  // Which of them looks like a dentist's reply to an ethics notice - also among the ones set
+  // aside, where the sender rule puts a reply that came straight to the mailbox. Not for
+  // the filed tray: a filed message is on a case or under a notice already.
+  const noticeHints = status === 'filed' ? new Map() : await services.ethicsMail.hintsFor(tx, ctx, messages);
   return {
     status,
-    messages: messages.map((m) => ({ ...m, suggestion: suggestions.get(m.id) ?? null })),
+    messages: messages.map((m) => ({
+      ...m,
+      suggestion: suggestions.get(m.id) ?? null,
+      ethics_notice: noticeHints.get(m.id) ?? null,
+    })),
     ...(status === 'unfiled'
       ? { setAsideToday: await services.mail.setAsideFromOtherSendersToday(tx, ctx) }
       : {}),

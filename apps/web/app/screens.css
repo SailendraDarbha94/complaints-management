@@ -2023,6 +2023,143 @@ button.link-like:disabled {
   margin: 0;
 }
 
+/* ── Ethics notices ───────────────────────────────────────────────────── */
+
+/* The form's four parts ("The dentist", "The violation"...): a small heading over each. */
+.rti-form .eth-step {
+  margin: 12px 0 0;
+  font-family: var(--f-body);
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  color: var(--ink);
+}
+.rti-form .eth-step:first-child {
+  margin-top: 0;
+}
+/* A second form in one panel ("A reply came", then "How it ended"): a rule between them. */
+.panel-body > .rti-form + .rti-form {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule-soft);
+}
+.panel-body > ul.plain + .rti-form {
+  margin-top: 20px;
+}
+
+/* The list a notice is ticked from: one tick per line, its clause numbers under it. */
+.eth-violations {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.eth-violations legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+/* A tick's hit area is the whole line, 44 px tall at the least. */
+.rti-form .eth-violations .check {
+  min-height: var(--hit);
+  align-items: center;
+  padding: 4px 0;
+}
+.rti-form .eth-violations .check input {
+  margin: 0;
+}
+
+/* What the register already knows about a dentist: a soft card of rows, each with the one
+   thing to do about it at its right end. */
+.eth-known {
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--r-field);
+  background: var(--surface-sunk);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+.rti-form .eth-known {
+  margin-bottom: 0;
+}
+.eth-known-head {
+  margin: 0 0 8px;
+  font-size: var(--fs-subhead);
+  line-height: var(--lh-subhead);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.eth-known-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.eth-known-row > div {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+/* The violations a notice cites, numbered as the notice numbers them. */
+.eth-cited {
+  margin: 16px 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 8px;
+}
+
+/* One line of an address inside a pair. */
+.eth-line {
+  display: block;
+}
+
+/* The notice's wording sits under its To and Subject lines, shown whole: it is read from
+   top to bottom before it goes, and a letter half hidden in a scrolling box is not read. */
+.eth-letter {
+  max-height: none;
+}
+.pairs + .eth-letter {
+  margin-top: 16px;
+}
+.eth-letter + .action-row,
+.eth-letter + .rti-hint {
+  margin-top: 12px;
+}
+
+/* A notice offered for a message: its button sits clear of the line that says why. */
+#notice-reply ul.plain .action-row {
+  margin-top: 10px;
+}
+
+/* "This is a reply to an ethics notice", folded away on a message in Inward mail. */
+.eth-other-notice > summary {
+  min-height: var(--hit);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--stamp);
+  font-size: var(--fs-body);
+}
+.eth-other-notice[open] > summary {
+  margin-bottom: 8px;
+}
+ul.plain + .rti-hint {
+  margin-top: 12px;
+}
+
+/* The search box over the sent notices: the label and the box, nothing else in the body. */
+.eth-search {
+  margin-top: 0;
+}
+.eth-search + .rti-hint:empty {
+  display: none;
+}
+
 /* The hint under a field, and the small print over the complaint. */
 .rti-hint {
   font-size: var(--fs-subhead);

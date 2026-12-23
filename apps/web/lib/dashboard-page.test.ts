@@ -93,6 +93,8 @@ function dashboard(over: Partial<Dashboard> = {}, counts = [2, 3, 4, 1, 2, 0, 1]
       rtiPending: 5,
       rtiDueWithin7: 2,
       rtiPastDue: 1,
+      ethicsUnsent: 3,
+      ethicsEmailNeeded: 2,
       closedThisYear: 7,
       mailWaiting: 6,
       mailUnconfirmed: 1,
@@ -143,7 +145,7 @@ describe('the Dashboard, busy', () => {
     expect(html).toContain('Demo data');
   });
 
-  it('shows the eight numbers, each a link to its page', async () => {
+  it('shows the nine numbers, each a link to its page', async () => {
     const html = await render();
     const tiles = [...html.matchAll(/<a href="([^"]+)" class="dash-tile">(.*?)<\/a>/g)].map((m) => [
       m[1],
@@ -157,6 +159,7 @@ describe('the Dashboard, busy', () => {
       ['/cases', 'Open cases 13 1 on hold'],
       ['/cases', 'Notices awaiting a reply 4 on 3 cases'],
       ['/rti', 'RTI applications pending 5 2 due within 7 days 1 past the due date'],
+      ['/ethics', 'Ethics notices to send 3 2 need an email address'],
       ['/archive', 'Closed this year 7 since 1 April 2026'],
     ]);
     // Red only for overdue, and never without the alert icon.
@@ -168,7 +171,7 @@ describe('the Dashboard, busy', () => {
 
   it('leaves a tile number uncoloured at zero, and a foot out when there is nothing to say', async () => {
     const d = dashboard();
-    d.tiles = { ...d.tiles, overdue: 0, dueToday: 0, needsDecision: 0, snoozedOverdue: 0, onHold: 0, casesAwaitingReply: 4, rtiDueWithin7: 0, rtiPastDue: 0, mailUnconfirmed: 0 };
+    d.tiles = { ...d.tiles, overdue: 0, dueToday: 0, needsDecision: 0, snoozedOverdue: 0, onHold: 0, casesAwaitingReply: 4, rtiDueWithin7: 0, rtiPastDue: 0, ethicsEmailNeeded: 0, mailUnconfirmed: 0 };
     api.dashboard = d;
     const html = await render();
     expect(html).not.toContain('tone-');
@@ -176,6 +179,7 @@ describe('the Dashboard, busy', () => {
     expect(html).not.toContain('on hold');
     expect(html).not.toContain('on 4 cases');
     expect(html).not.toContain('due within');
+    expect(html).not.toContain('an email address');
     expect(html.match(/dash-tile-foot/g)).toHaveLength(1); // "since 1 April 2026"
   });
 

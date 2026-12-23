@@ -2,17 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { NAV_ITEMS, activeHref, initials, isBarePath, sectionTitle } from './nav';
 
 /**
- * The sidebar: its seven items in the officer's order, which of them carry a count, which
+ * The sidebar: its eight items in the officer's order, which of them carry a count, which
  * one is lit for an address, and where no sidebar is drawn at all.
  */
 
 describe('NAV_ITEMS', () => {
-  it('lists the seven pages in order, each with its address', () => {
+  it('lists the eight pages in order, each with its address', () => {
     expect(NAV_ITEMS.map((i) => [i.label, i.href])).toEqual([
       ['Dashboard', '/'],
       ['Cases', '/cases'],
       ['Inward mail', '/intake'],
       ['RTI', '/rti'],
+      ['Ethics notices', '/ethics'],
       ['Register', '/register'],
       ['Archive', '/archive'],
       ['Follow-ups', '/today'],
@@ -24,12 +25,13 @@ describe('NAV_ITEMS', () => {
     expect(new Set(icons).size).toBe(icons.length);
   });
 
-  it('puts a count on five of them, and none on the Dashboard or the Register', () => {
+  it('puts a count on six of them, and none on the Dashboard or the Register', () => {
     expect(NAV_ITEMS.map((i) => [i.label, i.count ?? null])).toEqual([
       ['Dashboard', null],
       ['Cases', 'cases'],
       ['Inward mail', 'inwardMail'],
       ['RTI', 'rti'],
+      ['Ethics notices', 'ethics'],
       ['Register', null],
       ['Archive', 'archive'],
       ['Follow-ups', 'followUps'],

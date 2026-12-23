@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CASE_KINDS, DATE_SOURCES, INTAKE_SOURCES } from '@ksdc/contracts';
+import { DATE_SOURCES, INTAKE_SOURCES } from '@ksdc/contracts';
 import { workingCaseList, type IntakeInput } from '@ksdc/core';
 import { jsonBody, withAuth } from '@/lib/route';
 
@@ -41,7 +41,10 @@ const intakeSchema = z.object({
   receivedAt: z.coerce
     .date()
     .refine((d) => !Number.isNaN(d.getTime()), 'When the complaint actually arrived.'),
-  caseKind: z.enum(CASE_KINDS).optional(),
+  // Patient complaints only. An ethics notice is not a case: it has its own register
+  // (/v1/ethics), which draws the same KSDC/ETH/ number series - so the old 'ethics_notice'
+  // case kind is refused here, and nothing else can take a number from that book.
+  caseKind: z.literal('patient_complaint').optional(),
   intakeSource: z.enum(INTAKE_SOURCES).optional(),
   dateSource: z.enum(DATE_SOURCES).optional(),
   externalRefNo: z.string().trim().nullish(),

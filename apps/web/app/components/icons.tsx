@@ -70,6 +70,16 @@ export function RtiIcon() {
   );
 }
 
+/** A pair of scales. */
+export function EthicsIcon() {
+  return (
+    <Icon>
+      <path d="M12 4v16M8 20h8M5 7.5h14" />
+      <path d="M5 7.5 2.5 13.5a2.7 2.7 0 0 0 5 0zM19 7.5l-2.5 6a2.7 2.7 0 0 0 5 0z" />
+    </Icon>
+  );
+}
+
 /** A closed book. */
 export function RegisterIcon() {
   return (
@@ -152,6 +162,7 @@ export const NAV_ICONS: Record<NavIcon, () => ReactNode> = {
   cases: CasesIcon,
   inward: InwardIcon,
   rti: RtiIcon,
+  ethics: EthicsIcon,
   register: RegisterIcon,
   archive: ArchiveIcon,
   followups: FollowUpsIcon,

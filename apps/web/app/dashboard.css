@@ -96,6 +96,19 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* A row of five ("At a glance"): two by two with the last across both where it is narrow,
+   so no tile sits beside a hole; five in a line where there is room. */
+.dash .dash-tiles-5 > :last-child {
+  grid-column: 1 / -1;
+}
+@container dash (min-width: 760px) {
+  .dash .dash-tiles-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .dash .dash-tiles-5 > :last-child {
+    grid-column: auto;
+  }
+}
 
 .dash .dash-tile {
   position: relative;

@@ -13,6 +13,7 @@ import { FollowupService, type EngineContext } from '../followups/followup.servi
 import { QueueService } from '../followups/queue.service.js';
 import { MailIntakeService } from '../mail/mail-intake.service.js';
 import { RtiService } from '../rti/rti.service.js';
+import { EthicsService } from '../ethics/ethics.service.js';
 import { seedCouncilAndOfficer } from '../../test-support/fixtures.js';
 import { dashboard, navCounts, type NavCounts } from './dashboard.js';
 
@@ -23,7 +24,8 @@ import { dashboard, navCounts, type NavCounts } from './dashboard.js';
  * Cases page, not three or five. So every number here is checked against the very query
  * or service that page is drawn from, on a council seeded with one of every awkward kind -
  * on hold, closed by state, closed by a date alone, cancelled, entered from the book; mail
- * waiting, filed and set aside; RTI open, late, transferred, replied and closed; reminders
+ * waiting, filed and set aside; RTI open, late, transferred, replied and closed; ethics
+ * notices waiting for an address, ready, sent and cancelled; reminders
  * of every urgency, and one left live on a closed case - and the two red flags are right.
  *
  * Each test seeds its own council, because withCouncil commits and every count is
@@ -40,6 +42,7 @@ const lifecycle = new CaseLifecycleService(followups);
 const intake = new CaseIntakeService(followups);
 const queue = new QueueService();
 const rti = new RtiService();
+const ethics = new EthicsService();
 const storage = new LocalStorage();
 const correspondence = new CorrespondenceService(lifecycle, followups);
 const documents = new DocumentsService(storage);
@@ -128,6 +131,28 @@ async function ingestMail(tx: Tx, ctx: EngineContext): Promise<string> {
   return out.mailMessageId;
 }
 
+let notices = 0;
+/** An ethics notice for an invented dentist: unsent, and with no address unless one is given. */
+async function newNotice(tx: Tx, ctx: EngineContext, email?: string): Promise<string> {
+  notices++;
+  const { ethicsNoticeId } = await ethics.open(
+    tx,
+    ctx,
+    {
+      foundOn: '2026-12-01',
+      source: 'council_noticed',
+      dentistName: `Dr. Badge Dentist ${notices}`,
+      violations: [{ code: 'advert_rebates' }],
+      whatWasFound: 'An invented advertisement.',
+      asksToStop: true,
+      asksForExplanation: false,
+      ...(email ? { email, emailSource: 'registration_records' as const } : {}),
+    },
+    NOW,
+  );
+  return ethicsNoticeId;
+}
+
 /**
  * Stop every reminder the council's intake and RTI receipts opened, so the ones a test
  * writes next are the only ones live and their urgencies are known.
@@ -166,6 +191,9 @@ async function whatThePagesShow(tx: Tx, ctx: EngineContext) {
   // transferred application, or one waiting for a further fee, is open but never late there.
   const register = await rti.list(tx, ctx, NOW);
   const live = register.filter((r) => !r.closed_at && !r.reply_despatched_on);
+  // Ethics notices: the register, split as apps/web/lib/ethics-view.ts splits it - its two
+  // working lists, "Email address needed" and "Ready to send".
+  const notSent = (await ethics.list(tx, ctx)).filter((n) => n.status === 'email_needed' || n.status === 'ready');
   // Follow-ups: the queue, and the Dashboard's "needs attention" drawn from it.
   const q = await queue.today(tx, ctx, TODAY);
   return {
@@ -175,6 +203,7 @@ async function whatThePagesShow(tx: Tx, ctx: EngineContext) {
       inwardMail: tray.length,
       rti: live.length,
       rtiLate: live.filter((r) => !r.transferred_on && !r.clock.onFeeHold && r.clock.daysRemaining < 0).length,
+      ethics: notSent.length,
       archive: list.filter((r) => r.state === 'closed').length,
       followUps: q.summary.needsDecision + q.summary.overdue + q.summary.dueToday,
       followUpsOverdue: q.summary.overdue,
@@ -196,6 +225,7 @@ beforeAll(async () => {
     await close(tx, ctx, closed.caseFileId);
     await ingestMail(tx, ctx);
     await receiveRti(tx, ctx, '2026-11-02'); // past due
+    await newNotice(tx, ctx);
     await resetReminders(tx, ctx);
     await reminder(tx, ctx, open.caseFileId, { dueOn: '2026-11-20' }); // overdue
     await reminder(tx, ctx, open.caseFileId, { dueOn: TODAY, stage: 'await_respondent_explanation' });
@@ -252,6 +282,14 @@ describe('the sidebar’s badges', () => {
       const rtiClosed = await receiveRti(tx, ctx, '2026-11-01');
       await rti.close(tx, ctx, { rtiRequestId: rtiClosed.rtiRequestId, note: 'Transferred and finished' });
 
+      // Ethics notices: one waiting for an address, one ready, one sent, one cancelled.
+      await newNotice(tx, ctx);
+      await newNotice(tx, ctx, 'ready@badge.example');
+      const gone = await newNotice(tx, ctx, 'gone@badge.example');
+      await ethics.recordSent(tx, ctx, { ethicsNoticeId: gone, sentOn: '2026-12-02', sentBy: 'email' }, NOW);
+      const mistaken = await newNotice(tx, ctx);
+      await ethics.cancel(tx, ctx, { ethicsNoticeId: mistaken, reason: 'Entered twice' });
+
       // Reminders: two overdue, one due today, one needing a decision, one later, one
       // snoozed (late, but snoozed), and three the list leaves out: one on the case on hold,
       // one on the case closed by a date, and one left live on the closed case.
@@ -280,6 +318,7 @@ describe('the sidebar’s badges', () => {
       inwardMail: 2,
       rti: 3, // in time, late, and transferred
       rtiLate: 1, // the transferred one is answered, not late
+      ethics: 2, // waiting for an address, and ready; not the sent one, not the cancelled one
       archive: 2, // closed, and the closed one from the book
       followUps: 4, // two overdue, one due today, one needing a decision
       followUpsOverdue: 2,
@@ -306,6 +345,30 @@ describe('the sidebar’s badges', () => {
 
     expect(counts.followUps).toBe(3);
     expect(counts.followUps).toBe(attention);
+  });
+
+  it('agrees with the Dashboard about ethics notices, which never open a reminder', async () => {
+    const c = await freshCouncil();
+    const { counts, tiles, reminders: live } = await c.run(async (tx) => {
+      const { ctx } = c;
+      await newNotice(tx, ctx);
+      await newNotice(tx, ctx);
+      await newNotice(tx, ctx, 'ready@badge.example');
+      const gone = await newNotice(tx, ctx, 'gone@badge.example');
+      await ethics.recordSent(tx, ctx, { ethicsNoticeId: gone, sentOn: '2026-12-02', sentBy: 'email' }, NOW);
+      const q = await queue.today(tx, ctx, TODAY);
+      const d = await dashboard(tx, ctx, TODAY, q);
+      const open = await tx.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM follow_up WHERE council_id = ${ctx.councilId}::uuid`);
+      return { counts: await navCounts(tx, ctx, TODAY, q), tiles: d.tiles, reminders: Number(open.rows[0]!.n) };
+    });
+
+    expect(counts.ethics).toBe(3);
+    expect(tiles.ethicsUnsent).toBe(3);
+    expect(tiles.ethicsEmailNeeded).toBe(2);
+    // Nothing to chase: a notice waiting for an address is not a task with a date.
+    expect(live).toBe(0);
+    expect(counts).toMatchObject({ followUps: 0, followUpsOverdue: 0 });
   });
 
   it('is never red when nothing is late', async () => {
@@ -401,6 +464,7 @@ describe('the sidebar’s badges', () => {
       inwardMail: 0,
       rti: 0,
       rtiLate: 0,
+      ethics: 0,
       archive: 0,
       followUps: 0,
       followUpsOverdue: 0,
@@ -412,6 +476,7 @@ describe('the sidebar’s badges', () => {
       inwardMail: 1,
       rti: 1,
       rtiLate: 1,
+      ethics: 1,
       archive: 1,
       followUps: 2,
       followUpsOverdue: 1,

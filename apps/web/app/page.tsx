@@ -115,7 +115,7 @@ export default async function DashboardPage() {
         <h2 id="dash-at-a-glance" className="dash-label">
           At a glance
         </h2>
-        <div className="dash-tiles">
+        <div className="dash-tiles dash-tiles-5">
           <StatTile
             label="Open cases"
             value={t.openCases}
@@ -145,6 +145,16 @@ export default async function DashboardPage() {
               ) : null
             }
             href="/rti"
+          />
+          <StatTile
+            label="Ethics notices to send"
+            value={t.ethicsUnsent}
+            foot={
+              t.ethicsEmailNeeded > 0
+                ? `${t.ethicsEmailNeeded} ${t.ethicsEmailNeeded === 1 ? 'needs' : 'need'} an email address`
+                : null
+            }
+            href="/ethics"
           />
           <StatTile
             label="Closed this year"

@@ -13,7 +13,7 @@ import {
   UnsupportedFileError,
   sniff,
 } from './storage.js';
-import { DomainError } from '../../common/domain-error.js';
+import { ConflictError, DomainError, NotFoundError } from '../../common/domain-error.js';
 import { assertCaseLive } from '../cases/case-guard.js';
 import { countPages } from './page-count.js';
 
@@ -42,6 +42,23 @@ export interface CommittedDocument {
   sizeBytes: number;
   /** Pages in the file: counted for a PDF, 1 for a picture, null for a PDF that would not open. */
   pageCount: number | null;
+}
+
+/**
+ * A paper can be filed on an ethics notice that is in the register and was not cancelled:
+ * before it is sent (the proof) and after (a reply, a postal receipt). A cancelled notice
+ * takes nothing, exactly as a cancelled case does.
+ */
+async function assertNoticeLive(tx: Tx, ctx: EngineContext, ethicsNoticeId: string): Promise<void> {
+  const r = await tx.execute<{ cancelled_at: Date | null }>(sql`
+    SELECT cancelled_at FROM ethics_notice
+    WHERE council_id = ${ctx.councilId}::uuid AND id = ${ethicsNoticeId}::uuid
+  `);
+  const row = r.rows[0];
+  if (!row) throw new NotFoundError('That notice is not in the register.');
+  if (row.cancelled_at) {
+    throw new ConflictError('This notice was cancelled. Restore it before filing anything on it.');
+  }
 }
 
 export class DocumentsService {
@@ -76,7 +93,10 @@ export class DocumentsService {
     tx: Tx,
     ctx: EngineContext,
     args: {
-      caseFileId: string;
+      /** The case this is filed on. Exactly one of this and `ethicsNoticeId`. */
+      caseFileId?: string | null;
+      /** The ethics notice this is evidence for, or a reply to. */
+      ethicsNoticeId?: string | null;
       storageKey: string;
       title: string;
       originalFilename: string;
@@ -89,9 +109,15 @@ export class DocumentsService {
     if (!args.storageKey.startsWith('staging/')) {
       throw new DomainError('Only a freshly uploaded object can be committed.');
     }
+    const caseFileId = args.caseFileId ?? null;
+    const ethicsNoticeId = args.ethicsNoticeId ?? null;
+    if ((caseFileId === null) === (ethicsNoticeId === null)) {
+      throw new Error('A document is filed on a case or on an ethics notice: exactly one of them');
+    }
     // Before the file is read or moved: a document refused for a cancelled case stays in
     // staging, exactly as one refused for its type does. See case-guard.
-    await assertCaseLive(tx, ctx, args.caseFileId);
+    if (caseFileId) await assertCaseLive(tx, ctx, caseFileId);
+    else await assertNoticeLive(tx, ctx, ethicsNoticeId!);
 
     const size = await this.storage.size(args.storageKey);
     if (size === 0) throw new DomainError('That file is empty.');
@@ -120,15 +146,21 @@ export class DocumentsService {
     if (documentId) {
       const owns = await tx.execute<{ id: string }>(sql`
         SELECT id FROM document
-        WHERE id = ${documentId}::uuid AND case_file_id = ${args.caseFileId}::uuid
+        WHERE id = ${documentId}::uuid
+          AND case_file_id IS NOT DISTINCT FROM ${caseFileId}::uuid
+          AND ethics_notice_id IS NOT DISTINCT FROM ${ethicsNoticeId}::uuid
       `);
-      if (owns.rows.length === 0) throw new DomainError('That document is not on this case.');
+      if (owns.rows.length === 0) {
+        throw new DomainError(
+          caseFileId ? 'That document is not on this case.' : 'That document is not on this notice.',
+        );
+      }
     } else {
       const created = await tx.execute<{ id: string }>(sql`
-        INSERT INTO document (council_id, case_file_id, title, document_class,
+        INSERT INTO document (council_id, case_file_id, ethics_notice_id, title, document_class,
                               physical_original_held, created_by)
-        VALUES (${ctx.councilId}::uuid, ${args.caseFileId}::uuid, ${args.title},
-                ${args.documentClass ?? 'complaint_material'}::document_class,
+        VALUES (${ctx.councilId}::uuid, ${caseFileId}::uuid, ${ethicsNoticeId}::uuid, ${args.title},
+                ${args.documentClass ?? (caseFileId ? 'complaint_material' : 'violation_evidence')}::document_class,
                 ${args.physicalOriginalHeld ?? false}, ${ctx.userId ?? null})
         RETURNING id
       `);

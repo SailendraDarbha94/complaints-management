@@ -164,6 +164,7 @@ function Card({
             {what}
           </PendingLink>
           {copy && <span className="chip">Copy of our letter</span>}
+          {message.ethics_notice && <span className="chip">Reply to an ethics notice?</span>}
           {/* One of the addresses complaints come from, but Gmail could not confirm it was
               sent from there. It never filed itself; its note below says what to do. */}
           {message.sender_check === 'unverified' && (
@@ -201,6 +202,17 @@ function Card({
           </span>
 
           {message.suggestion_note && <p className="action-why">{message.suggestion_note}</p>}
+          {/* Not a complaint, most likely: a dentist answering a notice. Filed from the
+              message's own page, never from here and never by itself. */}
+          {message.ethics_notice && (
+            <p className="action-why">
+              {message.ethics_notice.because}{' '}
+              <PendingLink href={`/intake/${message.id}#notice-reply` as Route}>
+                Open it to file it under {message.ethics_notice.noticeNo}
+              </PendingLink>
+              .
+            </p>
+          )}
           {/* Why it was set aside - by the officer, or on arrival because it did not come
               from an address complaints come from. "Put back" beside it undoes either. */}
           {message.status === 'dismissed' && message.dismissed_reason && (

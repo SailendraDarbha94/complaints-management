@@ -165,6 +165,32 @@ export {
   statutoryPeriodDays,
   type RtiClock,
 } from './modules/rti/rti-clock.js';
+// Ethics notices: the third register. One row per notice, no reminders. See modules/ethics.
+export {
+  EthicsService,
+  type OpenEthicsNoticeInput,
+  type EthicsNoticeDetails,
+  type EthicsViolationInput,
+  type EthicsNoticeRow,
+  type EthicsNoticeListRow,
+  type EthicsNoticeFile,
+  type EthicsNoticeDraft,
+  type KnownDentist,
+} from './modules/ethics/ethics.service.js';
+export {
+  EthicsMailService,
+  noticesAnswering,
+  type NoticeCandidate,
+  type NoticeHint,
+  type NoticeChoice,
+  type FiledNotice,
+} from './modules/ethics/ethics-mail.js';
+export {
+  composeEthicsNotice,
+  clauseWords,
+  type EthicsLetter,
+  type EthicsLetterInput,
+} from './modules/ethics/ethics-letter.js';
 // Inward mail: the tray the officer forwards complaints into.
 export {
   MailIntakeService,

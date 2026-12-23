@@ -20,6 +20,8 @@ export interface NavCounts {
   rti: number;
   /** Of those, past the statutory date and not transferred: the RTI page's late list. */
   rtiLate: number;
+  /** Ethics notices: entered and not yet sent. */
+  ethics: number;
   /** Archive: the closed cases. */
   archive: number;
   /** Follow-ups: needs a decision, overdue and due today - the Dashboard's "needs attention". */
@@ -33,6 +35,7 @@ const KEYS: ReadonlyArray<keyof NavCounts> = [
   'inwardMail',
   'rti',
   'rtiLate',
+  'ethics',
   'archive',
   'followUps',
   'followUpsOverdue',
@@ -87,6 +90,8 @@ const BADGES: Record<NavCountKind, (c: NavCounts) => NavBadge> = {
         : `${c.rti} open`,
       c.rtiLate > 0,
     ),
+  // Never red: a notice has no deadline, so a waiting one is not late.
+  ethics: (c) => badge(c.ethics, `${c.ethics} not yet sent`),
   archive: (c) => badge(c.archive, `${c.archive} closed`),
   // Red when a reminder is overdue. Due today and needing a decision are not late.
   followUps: (c) =>

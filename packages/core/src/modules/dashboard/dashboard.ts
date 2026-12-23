@@ -37,6 +37,10 @@ export interface DashboardTiles {
   rtiDueWithin7: number;
   /** Of those, not transferred and due before today. */
   rtiPastDue: number;
+  /** Ethics notices entered and not yet sent: the Ethics notices page's two working lists. */
+  ethicsUnsent: number;
+  /** Of those, with no email address to send to. */
+  ethicsEmailNeeded: number;
   /** Closed (not cancelled) since 1 April of the current financial year, read in IST. */
   closedThisYear: number;
   /** Inward mail waiting in the tray, counted in full (the tray itself stops at 200). */
@@ -112,6 +116,10 @@ const rtiOnClock = (): SQL =>
 /** Of those, past its statutory date: the RTI page's late list. */
 const rtiPastDue = (today: IsoDate): SQL => sql`${rtiOnClock()} AND r.due_on < ${today}::date`;
 
+/** An ethics notice not yet sent (`e`): entered, not cancelled, not gone. */
+const unsentEthics = (cid: string): SQL =>
+  sql`e.council_id = ${cid}::uuid AND e.sent_on IS NULL AND e.cancelled_at IS NULL`;
+
 /** Inward mail on the Waiting tray (`m`). */
 const waitingMail = (cid: string): SQL => sql`m.council_id = ${cid}::uuid AND m.status = 'unfiled'`;
 
@@ -138,6 +146,8 @@ export async function dashboard(
     rti_pending: number;
     rti_due_within_7: number;
     rti_past_due: number;
+    ethics_unsent: number;
+    ethics_email_needed: number;
     closed_this_year: number;
     mail_waiting: number;
     mail_unconfirmed: number;
@@ -158,6 +168,9 @@ export async function dashboard(
         WHERE ${openRti(cid)} AND ${rtiOnClock()}
           AND r.due_on BETWEEN ${today}::date AND ${today}::date + 7) AS rti_due_within_7,
       (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)} AND ${rtiPastDue(today)}) AS rti_past_due,
+      (SELECT count(*)::int FROM ethics_notice e WHERE ${unsentEthics(cid)}) AS ethics_unsent,
+      (SELECT count(*)::int FROM ethics_notice e
+        WHERE ${unsentEthics(cid)} AND coalesce(btrim(e.email), '') = '') AS ethics_email_needed,
       (SELECT count(*)::int FROM case_file c
         WHERE ${closedCase(cid)}
           AND (c.closed_at AT TIME ZONE ${tz})::date
@@ -232,6 +245,8 @@ export async function dashboard(
       rtiPending: Number(t.rti_pending),
       rtiDueWithin7: Number(t.rti_due_within_7),
       rtiPastDue: Number(t.rti_past_due),
+      ethicsUnsent: Number(t.ethics_unsent),
+      ethicsEmailNeeded: Number(t.ethics_email_needed),
       closedThisYear: Number(t.closed_this_year),
       mailWaiting: Number(t.mail_waiting),
       mailUnconfirmed: Number(t.mail_unconfirmed),
@@ -269,6 +284,8 @@ export interface NavCounts {
    * RTI badge red.
    */
   rtiLate: number;
+  /** Ethics notices: entered and not yet sent. Never red: nothing here has a deadline. */
+  ethics: number;
   /** Archive: the closed cases, cancelled ones left out. */
   archive: number;
   /** Follow-ups: what needs the officer now - needs a decision, overdue and due today. */
@@ -298,13 +315,15 @@ export async function navCounts(
     inward_mail: number;
     rti: number;
     rti_late: number;
+    ethics: number;
   }>(sql`
     SELECT
       (SELECT count(*)::int FROM case_file c WHERE ${openCase(cid)}) AS cases,
       (SELECT count(*)::int FROM case_file c WHERE ${closedCase(cid)}) AS archive,
       (SELECT count(*)::int FROM mail_message m WHERE ${waitingMail(cid)}) AS inward_mail,
       (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)}) AS rti,
-      (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)} AND ${rtiPastDue(today)}) AS rti_late
+      (SELECT count(*)::int FROM rti_request r WHERE ${openRti(cid)} AND ${rtiPastDue(today)}) AS rti_late,
+      (SELECT count(*)::int FROM ethics_notice e WHERE ${unsentEthics(cid)}) AS ethics
   `);
   const n = rows.rows[0]!;
   const s = queue.summary;
@@ -313,6 +332,7 @@ export async function navCounts(
     inwardMail: Number(n.inward_mail),
     rti: Number(n.rti),
     rtiLate: Number(n.rti_late),
+    ethics: Number(n.ethics),
     archive: Number(n.archive),
     followUps: s.needsDecision + s.overdue + s.dueToday,
     followUpsOverdue: s.overdue,

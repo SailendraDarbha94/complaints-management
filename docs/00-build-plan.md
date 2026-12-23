@@ -341,13 +341,71 @@ After three sittings we count active link users. **Two or more → build the Exp
 
 ## 9. Ethics-violation notices
 
-Same `case_file`, `case_kind='ethics_notice'`, driven by a `case_type` config row rather than a second code path: `requires_complainant=false`, `allows_expert_referral=false`, `max_respondent_notices=3`, `default_party_response_days=7`, and an `allowed_states` array that omits `awaiting_complainant_documents` and `awaiting_expert_report`. Case numbers run a separate series, `KSDC/ETH/2026-27/0007`.
+**Built, 22-23 December 2026.** What follows is the as-built register. The original
+sketch in this section - an ethics notice as a `case_file` with `case_kind='ethics_notice'`,
+a reply ladder, a committee stage and `ETHICS_EXPLANATION` then `ETHICS_CEASE_DESIST` - is
+superseded. It was never given a screen and no such case was ever opened.
 
-The intake is a **manual form**, not the complaint form: source of the information (`intake_source ∈ dci_ndc_forward | police_forward | suo_motu | direct_email | other`), an optional informant party that may be marked `is_confidential`, the respondent (required), the allegation text, and documents. No AI extraction for this kind in v1 — the complaint-shaped extraction schema requires a complainant and would have to be forked for no benefit at two or three notices a year.
+Why it changed: the officer described the work, and it is not a case. The Council finds a
+dentist breaking the Code of Ethics, finds the dentist's email address (sometimes the slow
+part), sends a notice, and now and then gets a reply. Nobody complains, nothing is heard,
+and **nothing is chased**. A case kind would have put that through machinery built around
+reminders and a committee. So it is a third book, built the way RTI was.
 
-The lifecycle is the complaint lifecycle minus the complainant-document phase and minus expert referral: `intake_received → under_scrutiny → awaiting_respondent_reply → ready_for_committee → awaiting_order_despatch → closed`. Outbound is `ETHICS_EXPLANATION` then `ETHICS_CEASE_DESIST`. Closure reason `NOTICE_COMPLIED_WITH` exists for the common ending.
+**The register.** One row per notice in `ethics_notice` (migration 0027), numbered in the
+`ETH` series of the same numbering machinery: `KSDC/ETH/2026-27/0007`. No follow-up row is
+ever written for a notice; a test asserts it. The old case kind stays in the enum (an enum
+value cannot be removed) but `POST /v1/cases` refuses it, so nothing else draws on the
+`ETH` series.
 
-The case sheet renders "Informant (confidential)" or "Suo motu" where the complainant block would be, and the register's Category column distinguishes the two kinds at a glance — the reader must be able to tell which is which without opening anything.
+- **Where a notice stands is derived, not stored** (`ethicsStatus` in `@ksdc/contracts`):
+  email address needed, ready to send, sent, reply received, finished (how it ended), or
+  cancelled.
+- **The dentist is a snapshot** on the notice: the notice went to this name at this
+  address, whatever a register of dentists says later.
+- **How the Council came to know is never printed.** `source_note` may name an informant.
+  The letter composer is not given the source at all.
+- **Finding the address.** `lookupDentist` searches earlier notices, `registered_dentist`
+  and respondents on complaint cases; the notice's page offers what it finds. The address
+  is stored with where it was found, and a running note of where the officer has looked.
+  Importing the Council's registration records into `registered_dentist` is not built; the
+  lookup already reads that table.
+- **The wording** is assembled from the notice's details (`ethics-letter.ts`) and can be
+  edited freely. Reading it stores nothing; it is stored when the officer edits it or
+  presses "I have sent this". The notice number stays in the subject, because it is what a
+  reply is matched by.
+- **Sent** is the officer's click, with how it went. By email it needs an address; without
+  one the notice can go by post, courier, hand or WhatsApp. After that the notice is not
+  editable. A notice opened by mistake is cancelled and keeps its number; one the Council
+  takes back after sending is an outcome ("withdrawn"), not a cancel.
+- **Evidence.** Screenshots are documents anchored to the notice (`document.ethics_notice_id`,
+  class `violation_evidence`), through the same upload path as case documents.
+- **Replies.** Recorded by hand, or filed from Inward mail (`EthicsMailService`). A message
+  is offered its notice when it quotes the number or comes from the address the notice
+  went to - a suggestion only; nothing files itself under a notice. The council's sender
+  rule is untouched: a reply that came straight to the watched mailbox is set aside on
+  arrival like any other outsider's mail, and is offered and filed from "Set aside".
+
+**The list a notice is ticked from** is `packages/config/src/ethics.ts`: the Revised
+Dentists (Code of Ethics) Regulations, 2014 (Dental Council of India, notified 27 June
+2014), almost all of it Chapter 6 "Unethical Acts" (clauses 8.1 to 8.15), with the
+practices KSDC's public notice of 2 January 2025 names and those the National Dental
+Commission's Ethics and Dental Registration Board named on 14 October 2026. Each notice
+stores its own copy of what was ticked, so correcting the list never rewrites an old notice.
+
+Two things about that list are open, and both are the Registrar's:
+
+1. **The clause numbers came from a third-party transcription**
+   (legitquest.com/act/revised-dentists-code-of-ethics-regulations-2014/CBD5); the official
+   scans would not open. They are to be checked against the office copy before the first
+   real notice.
+2. **Which Act the notice names.** The National Dental Commission Act, 2023 was reported in
+   force from 19 March 2026, but its text - and whether regulations made under the Dentists
+   Act, 1948 are saved - could not be read. The shipped wording rests on the Regulations
+   alone, which the Commission's own board was still citing in October 2026.
+
+Not built: sending the email from the app, a printable list of notices, and the import of
+registration records.
 
 **Forwarded matters.** Complaints also arrive forwarded from support@, from DCI/NDC and occasionally from the police. `MailIngestService` detects `message/rfc822` parts and `Fwd:`/`FW:` subjects and prefers the **inner original** for `from_addr`, `sent_at` and extraction, keeping the forwarder in `received_via` — otherwise sender matching mis-fires on every forwarded case. Where the referring authority imposes a reply-by date it goes in `external_due_at`, which outranks the council's own 7-day norm, drives an `AWAIT_AUTHORITY_REPORT_BACK` follow-up, and has its own outbound template.
 

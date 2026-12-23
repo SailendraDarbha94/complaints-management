@@ -14,6 +14,8 @@ import { DigestService } from './modules/notifications/digest.service.js';
 import { SchedulerService } from './modules/jobs/scheduler.service.js';
 import { RegisterService } from './modules/register/register.service.js';
 import { RtiService } from './modules/rti/rti.service.js';
+import { EthicsService } from './modules/ethics/ethics.service.js';
+import { EthicsMailService } from './modules/ethics/ethics-mail.js';
 import { MailIntakeService } from './modules/mail/mail-intake.service.js';
 import { AssistantService } from './modules/assistant/assistant.service.js';
 import { ConsoleMailer, MailerPort, SmtpMailer } from './modules/notifications/mailer.js';
@@ -52,6 +54,10 @@ export interface Services {
   documents: DocumentsService;
   register: RegisterService;
   rti: RtiService;
+  /** The register of ethics notices: its own book, with no reminders. */
+  ethics: EthicsService;
+  /** A dentist's emailed reply, from Inward mail onto its notice. Suggests; never files itself. */
+  ethicsMail: EthicsMailService;
   mail: MailIntakeService;
   /** Off unless MAIL_ASSISTANT=on and a key is set. Cheap to construct either way. */
   assistant: AssistantService;
@@ -143,6 +149,8 @@ export async function getServices(): Promise<Services> {
   // (off unless MAIL_ASSISTANT_ATTACHMENTS=on) reads them from where the tray keeps them.
   assistant = new AssistantService(mail, respondents, storage);
 
+  const ethics = new EthicsService();
+
   const services: Services = {
     tokens,
     auth: new AuthService(tokens, mailer),
@@ -159,6 +167,10 @@ export async function getServices(): Promise<Services> {
     documents: documentsService,
     register: new RegisterService(),
     rti: new RtiService(),
+    ethics,
+    // The assistant is told when a message goes under a notice, through the mail service's
+    // own hook - read at the moment of filing, by which time both exist.
+    ethicsMail: new EthicsMailService(ethics, documentsService, () => mail.assistantHook),
     mail,
     assistant,
     mailer,

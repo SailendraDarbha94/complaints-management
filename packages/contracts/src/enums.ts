@@ -312,6 +312,8 @@ export const DOCUMENT_CLASSES = tuple([
   'outbound_letter',
   'service_proof',
   'legacy_register_extract',
+  /** A screenshot or photograph of what an ethics notice is about (migration 0027). */
+  'violation_evidence',
   'other',
 ] as const);
 export const documentClassSchema = z.enum(DOCUMENT_CLASSES);

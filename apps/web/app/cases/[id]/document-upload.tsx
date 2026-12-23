@@ -22,10 +22,30 @@ const CLASSES = [
   ['other', 'Other'],
 ] as const;
 
-export function DocumentUpload({ caseId, apiUrl }: { caseId: string; apiUrl: string }) {
+export function DocumentUpload({
+  caseId,
+  apiUrl,
+  filedOn,
+  classes = CLASSES,
+  askOriginalHeld = true,
+}: {
+  /** The case the document is filed on. Leave out when `filedOn` says where instead. */
+  caseId?: string;
+  apiUrl: string;
+  /**
+   * Where the document is filed, when it is not a case: the path its upload-url and commit
+   * routes hang off, such as `/v1/ethics/<id>`. An ethics notice files its screenshots here.
+   */
+  filedOn?: string;
+  /** The kinds offered, first one chosen. A case's own by default. */
+  classes?: ReadonlyArray<readonly [string, string]>;
+  /** Whether to ask if the council holds the physical original: a case does, a notice does not. */
+  askOriginalHeld?: boolean;
+}) {
+  const base = `${apiUrl}${filedOn ?? `/v1/cases/${caseId}`}/documents`;
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
-  const [documentClass, setDocumentClass] = useState<string>('complaint_material');
+  const [documentClass, setDocumentClass] = useState<string>(classes[0]?.[0] ?? 'other');
   const [originalHeld, setOriginalHeld] = useState(false);
   // One `pending` for all three steps and the refresh after them; `step` only says which
   // one the button is waiting on. A 50 MB scan takes long enough to be clicked twice.
@@ -50,10 +70,13 @@ export function DocumentUpload({ caseId, apiUrl }: { caseId: string; apiUrl: str
     action.run(
       async () => {
         const ticketRes = await fetch(
-          `${apiUrl}/v1/cases/${caseId}/documents/upload-url?contentType=${encodeURIComponent(file.type || 'application/octet-stream')}`,
+          `${base}/upload-url?contentType=${encodeURIComponent(file.type || 'application/octet-stream')}`,
           { method: 'POST', credentials: 'include' },
         );
-        if (!ticketRes.ok) throw new Error('Could not start the upload.');
+        if (!ticketRes.ok) {
+          const payload = (await ticketRes.json().catch(() => ({}))) as { message?: string };
+          throw new Error(payload.message ?? 'Could not start the upload.');
+        }
         const ticket = (await ticketRes.json()) as {
           uploadUrl: string;
           storageKey: string;
@@ -77,7 +100,7 @@ export function DocumentUpload({ caseId, apiUrl }: { caseId: string; apiUrl: str
         if (!put.ok) throw new Error('The upload did not complete.');
 
         setStep('Filing…');
-        const commit = await fetch(`${apiUrl}/v1/cases/${caseId}/documents/commit`, {
+        const commit = await fetch(`${base}/commit`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           credentials: 'include',
@@ -86,7 +109,7 @@ export function DocumentUpload({ caseId, apiUrl }: { caseId: string; apiUrl: str
             title: title || file.name,
             originalFilename: file.name,
             documentClass,
-            physicalOriginalHeld: originalHeld,
+            ...(askOriginalHeld ? { physicalOriginalHeld: originalHeld } : {}),
           }),
         });
         if (!commit.ok) {
@@ -138,22 +161,24 @@ export function DocumentUpload({ caseId, apiUrl }: { caseId: string; apiUrl: str
               onChange={(e) => setDocumentClass(e.target.value)}
               disabled={action.pending}
             >
-              {CLASSES.map(([value, text]) => (
+              {classes.map(([value, text]) => (
                 <option key={value} value={value}>
                   {text}
                 </option>
               ))}
             </select>
           </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={originalHeld}
-              onChange={(e) => setOriginalHeld(e.target.checked)}
-              disabled={action.pending}
-            />
-            The council is holding the physical original
-          </label>
+          {askOriginalHeld && (
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={originalHeld}
+                onChange={(e) => setOriginalHeld(e.target.checked)}
+                disabled={action.pending}
+              />
+              The council is holding the physical original
+            </label>
+          )}
           <BusyButton type="submit" busy={action.pending} busyLabel={step}>
             File this document
           </BusyButton>

@@ -33,7 +33,7 @@ const QUEUE = {
 
 const tx = {
   execute: vi.fn(async (..._args: unknown[]) => ({
-    rows: [{ cases: 4, archive: 31, inward_mail: 2, rti: 3, rti_late: 1 }],
+    rows: [{ cases: 4, archive: 31, inward_mail: 2, rti: 3, rti_late: 1, ethics: 2 }],
   })),
 };
 const ctx = { councilId: COUNCIL, userId: 'u', config: { calendar: { timezone: 'Asia/Kolkata' } } };
@@ -126,6 +126,7 @@ describe('GET /v1/nav-counts', () => {
       inwardMail: 2,
       rti: 3,
       rtiLate: 1,
+      ethics: 2,
       archive: 31,
       followUps: 13, // needs a decision 3 + overdue 9 + due today 1
       followUpsOverdue: 9,

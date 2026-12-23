@@ -58,7 +58,7 @@ describe('AppFrame, framed (the officer, on an ordinary page)', () => {
     expect(html).toContain('<div class="app-main" id="content" tabindex="-1"><main class="shell">the page</main></div>');
   });
 
-  it('has one Main navigation, with the seven pages in order', () => {
+  it('has one Main navigation, with the eight pages in order', () => {
     const html = render('/');
     expect(html.match(/<nav /g)).toHaveLength(1);
     expect(html).toContain('<nav class="app-nav" aria-label="Main">');
@@ -67,6 +67,7 @@ describe('AppFrame, framed (the officer, on an ordinary page)', () => {
       ['/cases', 'Cases'],
       ['/intake', 'Inward mail'],
       ['/rti', 'RTI'],
+      ['/ethics', 'Ethics notices'],
       ['/register', 'Register'],
       ['/archive', 'Archive'],
       ['/today', 'Follow-ups'],
