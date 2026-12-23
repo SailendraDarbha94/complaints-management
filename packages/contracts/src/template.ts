@@ -198,8 +198,10 @@ export const TEMPLATE_FIELDS: Readonly<Record<CorrespondenceKind, readonly strin
   order_to_respondent: [...COMMON_FIELDS, ...RESPONDENT_FIELDS, ...OUTCOME_FIELDS],
   order_to_complainant: [...COMMON_FIELDS, ...COMPLAINANT_FIELDS, ...OUTCOME_FIELDS],
   closure_intimation: [...COMMON_FIELDS, ...COMPLAINANT_FIELDS, ...OUTCOME_FIELDS],
-  ethics_explanation: [...COMMON_FIELDS, ...RESPONDENT_FIELDS, ...DEADLINE_FIELDS],
-  ethics_cease_desist: [...COMMON_FIELDS, ...RESPONDENT_FIELDS, ...DEADLINE_FIELDS],
+  // Not drafted from a template: an ethics notice's wording is assembled from the notice
+  // itself (core, ethics-letter.ts), as the RTI reply's is.
+  ethics_explanation: [...COMMON_FIELDS],
+  ethics_cease_desist: [...COMMON_FIELDS],
   reply_to_referring_authority: [...COMMON_FIELDS, ...COMPLAINANT_FIELDS, ...OUTCOME_FIELDS],
   rti_reply_cover: [...COMMON_FIELDS],
   inbound: [...COMMON_FIELDS],

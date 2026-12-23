@@ -236,7 +236,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               <RowActionsScope>
                 <ul className="plain">
                   {data.followups.map((f) => {
-                    const hint = cancelled ? null : reminderHint(f.stage, c.state, availableEvents, c.case_kind);
+                    const hint = cancelled ? null : reminderHint(f.stage, c.state, availableEvents);
                     return (
                       <li key={f.id} className="followup-row">
                         <span>{f.title}</span>
@@ -425,7 +425,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               </dl>
             ) : (
               <p className="muted">
-                {c.case_kind === 'ethics_notice' ? 'Suo motu — no complainant.' : 'Not recorded.'}
+                Not recorded.
               </p>
             )}
           </Section>

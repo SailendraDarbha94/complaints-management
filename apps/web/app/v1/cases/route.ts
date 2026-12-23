@@ -41,9 +41,9 @@ const intakeSchema = z.object({
   receivedAt: z.coerce
     .date()
     .refine((d) => !Number.isNaN(d.getTime()), 'When the complaint actually arrived.'),
-  // Patient complaints only. An ethics notice is not a case: it has its own register
-  // (/v1/ethics), which draws the same KSDC/ETH/ number series - so the old 'ethics_notice'
-  // case kind is refused here, and nothing else can take a number from that book.
+  // Every case is a patient complaint. Still accepted, so a caller that names the kind is
+  // not refused, but anything else is: an ethics notice is not a case and is entered under
+  // /v1/ethics.
   caseKind: z.literal('patient_complaint').optional(),
   intakeSource: z.enum(INTAKE_SOURCES).optional(),
   dateSource: z.enum(DATE_SOURCES).optional(),
@@ -63,6 +63,7 @@ const intakeSchema = z.object({
 });
 
 export const POST = withAuth(async ({ req, tx, ctx, services }) => {
-  const input = intakeSchema.parse(await jsonBody(req));
+  // The kind is checked above and not passed on: intake opens patient complaints only.
+  const { caseKind: _kind, ...input } = intakeSchema.parse(await jsonBody(req));
   return services.intake.create(tx, ctx, input as IntakeInput);
 });

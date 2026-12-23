@@ -4,6 +4,7 @@ import type { Tx } from '@ksdc/db';
 import type { CaseEvent, CaseState, CorrespondenceKind, DateSource, ServiceMode } from '@ksdc/contracts';
 import {
   fieldsFor,
+  isEthicsNoticeLetter,
   isTransitionAllowed,
   LETTER_STEP,
   renderTemplate,
@@ -206,6 +207,14 @@ export class CorrespondenceService {
     // A letter drafted on a cancelled case would sit on a page no list leads to, and the
     // next click on it would be "I have sent this". See case-guard.
     await assertCaseLive(tx, ctx, args.caseFileId);
+    // An ethics notice is not a letter on a case. A council's database may still hold a
+    // template for one from before the register of ethics notices existed; it is never used.
+    if (isEthicsNoticeLetter(args.kind)) {
+      throw new DomainError(
+        'An ethics notice is not written on a case. Enter it under Ethics notices, where its ' +
+          'wording is written for you.',
+      );
+    }
 
     const template = await tx.execute<{
       template_id: string;
@@ -331,7 +340,6 @@ export class CorrespondenceService {
     // findRecordedLetter, which still reads rows written that way by their kind).
     if (
       kind.startsWith('respondent_') ||
-      kind.startsWith('ethics_') ||
       kind === 'summons_respondent' ||
       kind === 'order_to_respondent'
     ) {

@@ -184,6 +184,21 @@ export function ethicsReferenceLine(noticeNo: string): string {
   return `Ref: Notice No. ${noticeNo}`;
 }
 
+/**
+ * The two letter kinds an ethics notice's own letter is filed under. They are never letters
+ * on a case: the case composer does not offer them, a draft of one on a case is refused,
+ * and a copy of a Council letter is never taken for one.
+ *
+ * Checked by kind rather than by the absence of a template, because a council's database
+ * may still hold a template for each from before the register existed - nothing is ever
+ * deleted - and those rows must simply never be used.
+ */
+export const ETHICS_NOTICE_LETTER_KINDS = ['ethics_explanation', 'ethics_cease_desist'] as const;
+
+export function isEthicsNoticeLetter(kind: string): boolean {
+  return (ETHICS_NOTICE_LETTER_KINDS as readonly string[]).includes(kind);
+}
+
 /** The letter kind a notice is filed as: an existing kind, by what the notice asks. */
 export function ethicsLetterKind(asksToStop: boolean): 'ethics_cease_desist' | 'ethics_explanation' {
   return asksToStop ? 'ethics_cease_desist' : 'ethics_explanation';

@@ -61,20 +61,11 @@ export const MILESTONE_WORDS: Readonly<Record<Milestone, string>> = {
 export const COMBINED_MILESTONE_WORDS: ReadonlyArray<{
   milestones: readonly Milestone[];
   words: string;
-  /** For an ethics notice, where "documents complete" is not what happened. */
-  ethics?: string;
 }> = [
   { milestones: ['acknowledged', 'documents_requested'], words: 'Acknowledged; documents asked for from the complainant' },
-  {
-    milestones: ['acknowledged', 'documents_complete'],
-    words: 'Acknowledged; documents complete on arrival',
-    ethics: 'Taken up for scrutiny',
-  },
+  { milestones: ['acknowledged', 'documents_complete'], words: 'Acknowledged; documents complete on arrival' },
   { milestones: ['order_despatched', 'case_closed'], words: 'Order dispatched; case closed' },
 ];
-
-/** What an ethics notice says where a complaint says "Complaint received". */
-export const ETHICS_RECEIVED_WORDS = 'Ethics notice opened by the Council';
 
 // ─── History events that are not milestones ──────────────────────────────────
 
@@ -147,8 +138,9 @@ export const LETTER_WORDS: Readonly<Record<CorrespondenceKind, string>> = {
   order_to_respondent: 'Order to dentist',
   order_to_complainant: 'Order to complainant',
   closure_intimation: 'Closure intimation',
-  ethics_explanation: 'Ethics - explanation sought',
-  ethics_cease_desist: 'Ethics - cease and desist',
+  // An ethics notice's own letter (ethics.ts). Never a letter on a case.
+  ethics_explanation: 'Ethics notice - explanation sought',
+  ethics_cease_desist: 'Ethics notice - cease and desist',
   reply_to_referring_authority: 'Reply to referring authority',
   rti_reply_cover: 'RTI reply',
   inbound: 'Received',

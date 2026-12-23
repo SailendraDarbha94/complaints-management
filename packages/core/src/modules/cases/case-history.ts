@@ -6,7 +6,6 @@ import {
   DATE_MARK,
   DATE_MARK_NOTES,
   DOCUMENT_CLASS_WORDS,
-  ETHICS_RECEIVED_WORDS,
   GAP_MIN_DAYS,
   HISTORY_FORMAT,
   HOLD_WORDS,
@@ -42,7 +41,6 @@ import {
   withCopyOfWords,
   type CaseEvent,
   type CaseHistory,
-  type CaseKind,
   type CaseState,
   type ClosureReason,
   type CorrespondenceKind,
@@ -96,7 +94,6 @@ export interface HistorySources {
   case: {
     id: string;
     caseNumber: string;
-    caseKind: CaseKind;
     fiscalYear: string;
     registerSlNo: number;
     state: CaseState;
@@ -425,7 +422,6 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
   const tz = opts.timezone;
   const day = (iso: Iso) => dayOf(iso, tz);
   const c = s.case;
-  const isEthics = c.caseKind === 'ethics_notice';
   /** "(entered ...)" for a standalone line typed in a day or more after the day it gives. */
   const historyEnteredOn = (h: HistoryRow): Day | null => {
     if (!h.recordedAt) return null;
@@ -547,17 +543,15 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
     const combo = COMBINED_MILESTONE_WORDS.find(
       (cw) => cw.milestones.length === set.length && cw.milestones.every((x) => set.includes(x)),
     );
-    if (combo) return isEthics && combo.ethics ? combo.ethics : combo.words;
+    if (combo) return combo.words;
     return ms_
       .map((m) => {
         const name = nameOf(m.caseRespondentId);
         switch (m.milestone) {
           case 'received':
-            if (isEthics) return ETHICS_RECEIVED_WORDS;
             return `${MILESTONE_WORDS.received}${INTAKE_CHANNEL_WORDS[c.intakeSource] ? ` ${INTAKE_CHANNEL_WORDS[c.intakeSource]}` : ''}`;
           case 'respondent_notice_despatched': {
             const notice = noticeForMilestone.get(m.id);
-            if (notice?.letterKind === 'ethics_explanation') return `Explanation sought from ${name ?? 'the respondent'}`;
             const n = notice ? ` ${notice.seqNo}` : '';
             return name ? `Notice${n} sent to ${name}` : MILESTONE_WORDS.respondent_notice_despatched;
           }
@@ -1339,11 +1333,13 @@ export function buildCaseHistory(s: HistorySources, opts: BuildOptions): CaseHis
       councilAddress: s.council.addressLines,
       caseNumber: c.caseNumber,
       registerSlNo: c.registerSlNo,
-      kindWords: isEthics ? 'Ethics notice' : 'Patient complaint',
-      isEthics,
+      kindWords: 'Patient complaint',
+      // Always false: an ethics notice is not a case. Kept in the header because issued
+      // copies carry it (see the contract).
+      isEthics: false,
       fiscalYear: c.fiscalYear,
       summary: c.summary,
-      noComplainant: complainant ? null : isEthics ? 'Suo motu - no complainant' : 'No complainant recorded',
+      noComplainant: complainant ? null : 'No complainant recorded',
       intakeSource: INTAKE_SOURCE_WORDS[c.intakeSource],
       referredBy: c.externalAuthorityName,
       referenceNo: c.externalRefNo,
@@ -1506,7 +1502,6 @@ function summarise(args: {
 }): HistorySentence[] {
   const { s, day, entryOfMilestone } = args;
   const c = s.case;
-  const isEthics = c.caseKind === 'ethics_notice';
   const out: HistorySentence[] = [];
   const both = (key: string, text: string, refs: string[]) => out.push({ key, text, committee: text, refs });
 
@@ -1520,19 +1515,15 @@ function summarise(args: {
   // Receipt.
   const received = firstMilestone('received');
   if (received) {
-    if (isEthics) {
-      both('receipt', `The Council opened this notice on ${dated(received)}.`, ref(received));
-    } else {
-      const channel = INTAKE_CHANNEL_WORDS[c.intakeSource];
-      const referred = c.externalAuthorityName
-        ? `, referred by ${c.externalAuthorityName}${c.externalRefNo ? ` (their ref. ${c.externalRefNo})` : ''}`
-        : '';
-      both('receipt', `The complaint was received${channel ? ` ${channel}` : ''} on ${dated(received)}${referred}.`, ref(received));
-    }
+    const channel = INTAKE_CHANNEL_WORDS[c.intakeSource];
+    const referred = c.externalAuthorityName
+      ? `, referred by ${c.externalAuthorityName}${c.externalRefNo ? ` (their ref. ${c.externalRefNo})` : ''}`
+      : '';
+    both('receipt', `The complaint was received${channel ? ` ${channel}` : ''} on ${dated(received)}${referred}.`, ref(received));
   }
 
-  // Papers (a complaint's documents; an ethics notice has none to ask for).
-  if (!isEthics) {
+  // Papers: the complaint's documents.
+  {
     const asked = firstMilestone('documents_requested');
     const complete = firstMilestone('documents_complete');
     if (asked && complete) {
@@ -1556,13 +1547,6 @@ function summarise(args: {
     let text: string;
     if (notices.length === 0) {
       text = `No notice has been sent to ${r.name}.`;
-    } else if (isEthics) {
-      const firstN = notices[0]!;
-      const further = notices.length - 1;
-      text =
-        `An explanation was sought from ${r.name} on ${withMark(firstN.day!, firstN.mark)}` +
-        (further > 0 ? `; ${numberWord(further)} further notice${further === 1 ? '' : 's'} followed` : '') +
-        `; proof of service is recorded for ${proofWords}.`;
     } else {
       const lastN = notices.at(-1)!;
       text =

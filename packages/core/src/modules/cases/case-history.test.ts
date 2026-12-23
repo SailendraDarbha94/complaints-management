@@ -37,7 +37,6 @@ function base(over: Partial<HistorySources['case']> = {}): HistorySources {
     case: {
       id: CASE_ID,
       caseNumber: 'KSDC/COMP/2026-27/0042',
-      caseKind: 'patient_complaint',
       fiscalYear: '2026-27',
       registerSlNo: 42,
       state: 'under_scrutiny',
@@ -1174,7 +1173,7 @@ describe('reminders', () => {
   });
 });
 
-// ─── Cancelled, ethics ───────────────────────────────────────────────────────
+// ─── Cancelled; no complainant ───────────────────────────────────────────────────────
 
 describe('a case cancelled and restored', () => {
   it('prints the cancellation and the restore in order, on the office copy only', () => {
@@ -1201,35 +1200,36 @@ describe('a case cancelled and restored', () => {
   });
 });
 
-describe('an ethics notice', () => {
-  function ethics() {
-    const s = base({ caseKind: 'ethics_notice', caseNumber: 'KSDC/ETH/2026-27/0003', intakeSource: 'suo_motu', state: 'closed', closedAt: on('2026-08-01'), closureReason: 'notice_complied_with' });
+describe('a case with nobody recorded as complaining', () => {
+  // The Council may take a matter up itself. It is still a patient complaint, numbered and
+  // told like any other: an ethics notice is not a case, and has its own register.
+  it('says so in the header, and tells the rest as it tells any complaint', () => {
+    const s = base({ intakeSource: 'suo_motu', state: 'closed', closedAt: on('2026-08-01'), closureReason: 'notice_complied_with' });
     s.parties = [];
     const at = on('2026-04-02');
     s.milestones.push(milestone('received', on('2026-04-01')), milestone('acknowledged', at), milestone('documents_complete', at));
     s.history.push(historyRow('LOG_INTAKE', on('2026-04-01'), { fromState: null }), historyRow('MARK_COMPLETE_ON_ARRIVAL', at));
     s.respondents.push(respondent(DR, 'Dr K. N. Prasad', { firstReplyAt: on('2026-05-01') }));
-    notice(s, DR, 1, on('2026-04-10'), { letterKind: 'ethics_explanation' });
+    notice(s, DR, 1, on('2026-04-10'), { letterKind: 'respondent_explanation_sought' });
     notice(s, DR, 2, on('2026-04-25'), { letterKind: 'respondent_reminder' });
     s.milestones.push(milestone('case_closed', on('2026-08-01')));
     s.history.push(historyRow('CLOSE', on('2026-08-01'), { toState: 'closed' }));
-    return build(s);
-  }
+    const h = build(s);
 
-  it('is suo motu, "taken up for scrutiny", with "explanation sought" and "notice complied with"', () => {
-    const h = ethics();
-    expect(h.header.noComplainant).toBe('Suo motu - no complainant');
+    expect(h.header).toMatchObject({
+      kindWords: 'Patient complaint',
+      // Always false now; kept because issued copies carry the field.
+      isEthics: false,
+      noComplainant: 'No complainant recorded',
+    });
     const t = texts(h);
-    expect(t).toContain('Ethics notice opened by the Council');
-    expect(t).toContain('Taken up for scrutiny');
-    expect(t).toContain('Explanation sought from Dr K. N. Prasad');
+    expect(t).toContain('Acknowledged; documents complete on arrival');
+    expect(t).toContain('Notice 1 sent to Dr K. N. Prasad');
     expect(t).toContain('Notice 2 sent to Dr K. N. Prasad');
     expect(t).toContain('Notice complied with; closed');
-    const keys = h.summary.map((x) => x.key);
-    expect(keys).not.toContain('papers');
-    expect(h.summary.find((x) => x.key === 'receipt')!.text).toBe('The Council opened this notice on 1 Apr 2026.');
+    expect(h.summary.find((x) => x.key === 'papers')!.text).toBe('The complaint was complete when it arrived.');
     expect(h.summary.find((x) => x.key === `respondent:${DR}`)!.text).toBe(
-      'An explanation was sought from Dr K. N. Prasad on 10 Apr 2026; one further notice followed; proof of service is recorded for none. Dr K. N. Prasad replied on 1 May 2026.',
+      'Two notices were sent to Dr K. N. Prasad, the last on 25 Apr 2026; proof of service is recorded for none. Dr K. N. Prasad replied on 1 May 2026.',
     );
     expect(h.summary.find((x) => x.key === 'closure')!.text).toBe('The notice was complied with; closed on 1 Aug 2026.');
   });

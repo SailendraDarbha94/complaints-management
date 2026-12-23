@@ -1,4 +1,4 @@
-import { CASE_NUMBER_RE, type CorrespondenceKind } from '@ksdc/contracts';
+import { CASE_NUMBER_RE, isEthicsNoticeLetter, type CorrespondenceKind } from '@ksdc/contracts';
 import { addressFrom } from './forwarded.js';
 import { deliveredAddress, isOwnAddress, type OwnAddresses } from './complainant.js';
 
@@ -365,17 +365,16 @@ function subjectPattern(subjectTpl: string): { re: RegExp; literal: number } | n
  * `templates` are the council's own, as published - the current version of each, so a
  * subject the officer has reworded still matches. Prefixes a mail client adds (Fwd:, Re:)
  * are taken off first. The most specific template wins: "Reminder - explanation called for
- * - X" is the reminder, not the explanation it contains. Two templates that share a subject
- * word for word (the explanation sought from a dentist on a complaint, and on an ethics
- * case) are told apart by the case number's series where they can be.
+ * - X" is the reminder, not the explanation it contains.
  *
- * Templates that share a subject and are NOT told apart by the series - the hearing notice
- * to the complainant and the one to the dentist - are different letters to different
+ * Templates that share a subject - the hearing notice to the complainant and the one to
+ * the dentist - are different letters to different
  * people, so this does not pretend to choose: see inferLetterKinds, which returns them all,
  * and kindForRecipient, which chooses by who the copy went to once the case is known. This
  * returns the first listed, for a caller that has no case to ask.
  *
- * Never 'inbound': that is not a letter the Council sends.
+ * Never 'inbound': that is not a letter the Council sends. And never an ethics notice: that
+ * is not a letter on a case, and a copy of one is not filed on a case.
  */
 export function inferLetterKind(
   subject: string | null | undefined,
@@ -394,16 +393,15 @@ export function inferLetterKinds(
 ): CorrespondenceKind[] {
   const s = bareSubject(subject);
   if (!s) return [];
-  const series = new RegExp(CASE_NUMBER_RE.source).exec(s)?.[2] ?? null;
 
   let best: { kinds: CorrespondenceKind[]; score: number } | null = null;
   for (const t of templates) {
-    if (t.kind === 'inbound') continue;
+    // Never 'inbound', and never an ethics notice: that is not a letter on a case, though a
+    // council's database may still hold a template for one (see isEthicsNoticeLetter).
+    if (t.kind === 'inbound' || isEthicsNoticeLetter(t.kind)) continue;
     const pattern = subjectPattern(t.subjectTpl);
     if (!pattern || !pattern.re.test(s)) continue;
-    const ethics = t.kind.startsWith('ethics_');
-    // The series breaks a tie and nothing more: half a point against a whole character.
-    const score = pattern.literal + (series ? (ethics === (series === 'ETH') ? 0.5 : 0) : 0);
+    const score = pattern.literal;
     if (!best || score > best.score) best = { kinds: [t.kind], score };
     else if (score === best.score && !best.kinds.includes(t.kind)) best.kinds.push(t.kind);
   }
@@ -417,7 +415,7 @@ export function inferLetterKinds(
  * not say (a documents request, a covering letter).
  */
 export function sideOf(kind: CorrespondenceKind): 'complainant' | 'respondent' | null {
-  if (/respondent/.test(kind) || kind.startsWith('ethics_')) return 'respondent';
+  if (/respondent/.test(kind)) return 'respondent';
   if (/complainant|patient/.test(kind)) return 'complainant';
   return null;
 }

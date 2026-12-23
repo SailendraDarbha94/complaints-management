@@ -188,9 +188,9 @@ describe('which letters can be recorded as sent', () => {
   const at = (state: CaseState) => new Set(availableEvents(state).map((t) => t.event));
 
   it('holds back a notice to the dentist until the case is under scrutiny', () => {
-    expect(letterCanBeRecorded('ethics_explanation', at('intake_received'))).toBe(false);
+    expect(letterCanBeRecorded('respondent_explanation_sought', at('intake_received'))).toBe(false);
     expect(letterCanBeRecorded('respondent_explanation_sought', at('awaiting_complainant_documents'))).toBe(false);
-    expect(letterCanBeRecorded('ethics_explanation', at('under_scrutiny'))).toBe(true);
+    expect(letterCanBeRecorded('respondent_explanation_sought', at('under_scrutiny'))).toBe(true);
     expect(letterCanBeRecorded('respondent_reminder', at('awaiting_respondent_reply'))).toBe(true);
   });
 
@@ -201,7 +201,7 @@ describe('which letters can be recorded as sent', () => {
 
   it('always offers a letter that moves no step', () => {
     expect(letterCanBeRecorded('ack_complaint', at('awaiting_order_despatch'))).toBe(true);
-    expect(letterCanBeRecorded('ethics_cease_desist', at('intake_received'))).toBe(true);
+    expect(letterCanBeRecorded('closure_intimation', at('intake_received'))).toBe(true);
   });
 });
 

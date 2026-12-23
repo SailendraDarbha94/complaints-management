@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOLLOWUP_STAGES } from '@ksdc/contracts';
+import { FOLLOWUP_STAGES, RETIRED_FOLLOWUP_STAGES } from '@ksdc/contracts';
 import { councilConfigSchema, followupRuleFor } from './council-config.js';
 import { KSDC_CONFIG, KSDC_COUNCIL } from './ksdc.seed.js';
 
@@ -8,10 +8,36 @@ describe('the KSDC seed', () => {
     expect(() => councilConfigSchema.parse(KSDC_CONFIG)).not.toThrow();
   });
 
-  it('has a rule for every follow-up stage — a stage with no rule cannot be scheduled', () => {
+  it('has a rule for every follow-up stage in use — a stage with no rule cannot be scheduled', () => {
     for (const stage of FOLLOWUP_STAGES) {
+      if (RETIRED_FOLLOWUP_STAGES.includes(stage)) continue;
       expect(() => followupRuleFor(KSDC_CONFIG, stage), stage).not.toThrow();
     }
+  });
+
+  it('has no rule for a retired stage, and still reads a stored configuration that has one', () => {
+    for (const stage of RETIRED_FOLLOWUP_STAGES) {
+      expect(KSDC_CONFIG.followupRules.some((r) => r.stage === stage), stage).toBe(false);
+    }
+    // The live council's configuration was stored before the stage was retired, and still
+    // carries its rule. It must go on parsing: every request reads it.
+    const stored = {
+      ...KSDC_CONFIG,
+      followupRules: [
+        ...KSDC_CONFIG.followupRules,
+        {
+          stage: 'await_ev_explanation',
+          dueInDays: 7,
+          basis: 'working_days',
+          maxEscalations: 2,
+          escalationGapDays: 7,
+          terminalAction: 'propose_closure',
+          isStatutory: false,
+          label: 'Dentist to reply to an ethical-violation notice',
+        },
+      ],
+    };
+    expect(() => councilConfigSchema.parse(stored)).not.toThrow();
   });
 
   it('ships AI disabled', () => {

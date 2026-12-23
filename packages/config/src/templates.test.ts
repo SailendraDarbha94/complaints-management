@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsFor, renderTemplate, validateTemplate, BLANK } from '@ksdc/contracts';
+import { fieldsFor, isEthicsNoticeLetter, renderTemplate, validateTemplate, BLANK } from '@ksdc/contracts';
 import { KSDC_TEMPLATES } from './templates.js';
 import { KSDC_CONFIG, KSDC_COUNCIL } from './ksdc.seed.js';
 
@@ -29,6 +29,8 @@ describe('the shipped templates', () => {
   it('has exactly one template per kind', () => {
     const kinds = KSDC_TEMPLATES.map((t) => t.kind);
     expect(new Set(kinds).size).toBe(kinds.length);
+    // An ethics notice is not a letter on a case, and has no template: see ethics.ts.
+    expect(kinds.filter((k) => isEthicsNoticeLetter(k))).toEqual([]);
   });
 
   it('requires a wet signature only for the GDCRI referral', () => {

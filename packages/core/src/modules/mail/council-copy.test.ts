@@ -397,7 +397,7 @@ describe('inferLetterKind', () => {
   const HEARING = ['summons_complainant', 'summons_respondent'];
 
   for (const t of KSDC_TEMPLATES) {
-    const series = t.kind.startsWith('ethics_') ? 'ETH' : 'COMP';
+    const series = 'COMP';
     const number = `KSDC/${series}/2026-27/0042`;
     const rendered = renderTemplate(t.subject, merge(series), 'text');
     const subject = subjectWithReference(rendered, number);
@@ -421,13 +421,19 @@ describe('inferLetterKind', () => {
     });
   }
 
-  it('tells the explanation sought on a complaint from the one on an ethics case by the series', () => {
-    expect(inferLetterKind('Fwd: Explanation called for - KSDC/COMP/2026-27/0042', templates)).toBe(
+  it('never takes a copy for an ethics notice, though a database may still hold a template for one', () => {
+    // An ethics notice is not a letter on a case. The two templates the register once
+    // shipped for it are still rows in a council's database (nothing is deleted), and one
+    // shares its subject, word for word, with the explanation sought on a complaint.
+    const withOldRows = [
+      ...templates,
+      { kind: 'ethics_explanation' as const, subjectTpl: 'Explanation called for - {{case.number}}' },
+      { kind: 'ethics_cease_desist' as const, subjectTpl: 'Notice to cease and desist - {{case.number}}' },
+    ];
+    expect(inferLetterKinds('Fwd: Explanation called for - KSDC/COMP/2026-27/0042', withOldRows)).toEqual([
       'respondent_explanation_sought',
-    );
-    expect(inferLetterKind('Fwd: Explanation called for - KSDC/ETH/2026-27/0007', templates)).toBe(
-      'ethics_explanation',
-    );
+    ]);
+    expect(inferLetterKinds('Fwd: Notice to cease and desist - KSDC/ETH/2026-27/0007', withOldRows)).toEqual([]);
   });
 
   it('chooses between the two hearing notices by who the copy went to, or not at all', () => {
@@ -589,7 +595,6 @@ describe('sideOf and sideOfRole', () => {
   it('reads every letter to a dentist as written to a respondent, whatever it was stored as', () => {
     expect(sideOf('summons_respondent')).toBe('respondent');
     expect(sideOf('order_to_respondent')).toBe('respondent');
-    expect(sideOf('ethics_explanation')).toBe('respondent');
     expect(sideOf('summons_complainant')).toBe('complainant');
     expect(sideOf('request_docs')).toBeNull();
     expect(sideOfRole('patient')).toBe('complainant');

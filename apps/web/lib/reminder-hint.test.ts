@@ -17,7 +17,6 @@ describe('reminderHint', () => {
       'ad_hoc',
       'intake_received',
       events('REQUEST_DOCUMENTS', 'MARK_COMPLETE_ON_ARRIVAL', 'CLOSE'),
-      'patient_complaint',
     );
     expect(hint).toBe(
       'Draft a letter below, choose “Request for documents”, and press “I have sent this” once ' +
@@ -27,7 +26,7 @@ describe('reminderHint', () => {
   });
 
   it('names only the buttons the case offers', () => {
-    expect(reminderHint('ad_hoc', 'intake_received', events('REQUEST_DOCUMENTS'), 'patient_complaint')).toMatch(
+    expect(reminderHint('ad_hoc', 'intake_received', events('REQUEST_DOCUMENTS'))).toMatch(
       /That ends this reminder\.$/,
     );
     expect(reminderHint('ad_hoc', 'intake_received', events('MARK_COMPLETE_ON_ARRIVAL'))).toBe(
@@ -39,23 +38,6 @@ describe('reminderHint', () => {
     expect(reminderHint('await_order_despatch', 'awaiting_order_despatch', events())).toBeNull();
     expect(reminderHint('propose_ex_parte', 'awaiting_respondent_reply', events())).toBeNull();
     expect(reminderHint('propose_closure', 'awaiting_complainant_documents', events())).toBeNull();
-  });
-
-  it('leads an ethics notice to "Mark documents complete", after which its letter to the dentist can be recorded', () => {
-    // "Request documents" opened a reminder for a complainant an ethics notice does not
-    // have, and the letter to the dentist still could not be recorded from there.
-    const hint = reminderHint(
-      'ad_hoc',
-      'intake_received',
-      events('REQUEST_DOCUMENTS', 'MARK_COMPLETE_ON_ARRIVAL'),
-      'ethics_notice',
-    );
-    expect(hint).toBe(
-      'When you have what you need to write to the dentist, press “Mark documents complete” below. That ' +
-        'ends this reminder, and the letter to the dentist can then be drafted and recorded.',
-    );
-    expect(hint).not.toMatch(/Request documents|Request for documents/);
-    expect(reminderHint('ad_hoc', 'intake_received', events('REQUEST_DOCUMENTS'), 'ethics_notice')).toBeNull();
   });
 
   it('says nothing about an officer task on a case that has moved on', () => {
@@ -93,7 +75,7 @@ describe('reminderHint', () => {
 
 describe('waitingLine', () => {
   const line = (over: Partial<Parameters<typeof waitingLine>[0]>) =>
-    waitingLine({ stage: 'ad_hoc', caseState: 'intake_received', caseKind: 'patient_complaint', caseHasEmail: true, ...over });
+    waitingLine({ stage: 'ad_hoc', caseState: 'intake_received', caseHasEmail: true, ...over });
 
   it('says the email is filed and what is still to do, so filing is not taken for the task', () => {
     expect(line({})).toBe(
@@ -104,12 +86,6 @@ describe('waitingLine', () => {
   it('does not claim an email on a case that came by post or by hand', () => {
     expect(line({ caseHasEmail: false })).toBe(
       'Next: ask the complainant for documents, or mark them complete if everything came.',
-    );
-  });
-
-  it('does not speak of a complainant on an ethics notice', () => {
-    expect(line({ caseKind: 'ethics_notice' })).toBe(
-      'Email filed. Next: mark the papers complete, then send the dentist the letter.',
     );
   });
 
@@ -145,7 +121,7 @@ describe('waitingLine', () => {
 
   it('stays quiet where the title already says it: an officer task later on, and RTI', () => {
     expect(line({ caseState: 'under_scrutiny' })).toBeNull();
-    expect(line({ stage: 'rti_reply_due', caseState: null, caseKind: null })).toBeNull();
+    expect(line({ stage: 'rti_reply_due', caseState: null })).toBeNull();
   });
 });
 

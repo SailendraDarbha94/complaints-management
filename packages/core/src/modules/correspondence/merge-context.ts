@@ -40,8 +40,6 @@ const DEADLINE_STAGE: Partial<Record<CorrespondenceKind, Parameters<typeof follo
   respondent_explanation_sought: 'await_respondent_explanation',
   respondent_reminder: 'await_respondent_explanation',
   respondent_final_notice: 'await_respondent_explanation',
-  ethics_explanation: 'await_ev_explanation',
-  ethics_cease_desist: 'await_ev_explanation',
 };
 
 export async function buildMergeContext(

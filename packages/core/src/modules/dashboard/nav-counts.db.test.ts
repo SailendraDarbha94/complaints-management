@@ -295,7 +295,7 @@ describe('the sidebar’s badges', () => {
       // one on the case closed by a date, and one left live on the closed case.
       await resetReminders(tx, ctx);
       await reminder(tx, ctx, open.caseFileId, { dueOn: '2026-11-30' });
-      await reminder(tx, ctx, open.caseFileId, { dueOn: '2026-12-01', stage: 'await_ev_explanation' });
+      await reminder(tx, ctx, open.caseFileId, { dueOn: '2026-12-01', stage: 'await_order_despatch' });
       await reminder(tx, ctx, held.caseFileId, { dueOn: '2026-12-01' });
       await reminder(tx, ctx, dateOnly.caseFileId, { dueOn: '2026-12-01' });
       await reminder(tx, ctx, open.caseFileId, { dueOn: TODAY, stage: 'await_respondent_explanation' });

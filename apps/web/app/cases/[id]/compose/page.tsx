@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { isUuid } from '@/lib/history-copy-request';
-import { LETTER_STEP, letterCanBeRecorded, type CorrespondenceKind } from '@ksdc/contracts';
+import { LETTER_STEP, isEthicsNoticeLetter, letterCanBeRecorded, type CorrespondenceKind } from '@ksdc/contracts';
 import { officerOnly } from '@/app/components/officer-only';
 import { PendingLink } from '@/app/components/pending-link';
 import { PUBLIC_API_URL, fetchCase, fetchTemplates, isUnauthorized } from '@/lib/api';
@@ -34,16 +34,16 @@ export default async function ComposePage({ params }: { params: Promise<{ id: st
 
   const c = data.case;
 
-  // Only letters that make sense for this case. Offering an ethics notice on a patient
-  // complaint, or a hearing summons before Phase 4 exists, is an invitation to send
-  // something the register cannot then explain.
+  // Only letters that make sense for this case. Offering a hearing summons before Phase 4
+  // exists is an invitation to send something the register cannot then explain. And never
+  // an ethics notice: that is not a letter on a case - it is written under Ethics notices -
+  // though the database may still hold a template for one from before that register existed.
   const relevant = templates.templates.filter((t) => {
     if (t.kind === 'inbound' || t.kind === 'other') return false;
-    if (t.kind.startsWith('ethics_')) return c.case_kind === 'ethics_notice';
+    if (isEthicsNoticeLetter(t.kind)) return false;
     if (t.kind.startsWith('summons_') || t.kind === 'member_intimation') return false;
     if (t.kind.startsWith('order_') || t.kind === 'expert_report_share') return false;
     if (t.kind === 'rti_reply_cover' || t.kind === 'reply_to_referring_authority') return false;
-    if (c.case_kind === 'ethics_notice' && !t.kind.startsWith('ethics_')) return false;
     return true;
   });
 

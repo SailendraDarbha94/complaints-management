@@ -354,9 +354,27 @@ reminders and a committee. So it is a third book, built the way RTI was.
 
 **The register.** One row per notice in `ethics_notice` (migration 0027), numbered in the
 `ETH` series of the same numbering machinery: `KSDC/ETH/2026-27/0007`. No follow-up row is
-ever written for a notice; a test asserts it. The old case kind stays in the enum (an enum
-value cannot be removed) but `POST /v1/cases` refuses it, so nothing else draws on the
-`ETH` series.
+ever written for a notice; a test asserts it.
+
+**The old design is removed (23 December 2026).** The officer confirmed that an ethics
+matter always ends with the notice and never goes before the committee, so the code that
+treated one as a case came out: the case-history wording for it, its reminder hints, its
+place in the letter composer, its two letter templates and its reminder rule. Intake opens
+patient complaints only, and nothing else draws on the `ETH` series. What stays is
+vocabulary the database cannot lose, each marked retired where it is declared:
+
+- `case_kind` keeps the value `ethics_notice`; no row has it and `POST /v1/cases` refuses it.
+- `followup_stage` keeps `await_ev_explanation` (`RETIRED_FOLLOWUP_STAGES`). KSDC's stored
+  configuration still carries a rule for it, which goes on parsing; the shipped seed has none.
+- The letter kinds `ethics_explanation` and `ethics_cease_desist` are now what a notice's
+  own letter is filed under. KSDC's database still holds a template row for each from
+  before the register existed (nothing is deleted); `isEthicsNoticeLetter` keeps them out
+  of the case composer, out of `draft()`, and out of the matching of copies of Council letters.
+- An issued copy of a case history still carries `isEthics`, now always false.
+
+One closure reason from the old design, `notice_complied_with`, is still offered when
+closing a complaint. It reads sensibly there and no case has used it; whether to keep it
+is the officer's call.
 
 - **Where a notice stands is derived, not stored** (`ethicsStatus` in `@ksdc/contracts`):
   email address needed, ready to send, sent, reply received, finished (how it ended), or
@@ -382,7 +400,9 @@ value cannot be removed) but `POST /v1/cases` refuses it, so nothing else draws 
   class `violation_evidence`), through the same upload path as case documents.
 - **Replies.** Recorded by hand, or filed from Inward mail (`EthicsMailService`). A message
   is offered its notice when it quotes the number or comes from the address the notice
-  went to - a suggestion only; nothing files itself under a notice. The council's sender
+  went to - a suggestion only; nothing files itself under a notice. A copy of the Council's
+  own letter (the notice forwarded to the intake address, or sent with it in Cc) is never
+  offered a notice: it quotes the number because it is the notice. The council's sender
   rule is untouched: a reply that came straight to the watched mailbox is set aside on
   arrival like any other outsider's mail, and is offered and filed from "Set aside".
 

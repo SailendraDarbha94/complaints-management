@@ -9,7 +9,7 @@ import {
   numberAllocation,
   party,
 } from '@ksdc/db';
-import type { CaseKind, DateSource, IntakeSource, PartyRole } from '@ksdc/contracts';
+import type { DateSource, IntakeSource, PartyRole } from '@ksdc/contracts';
 import { formatCaseNumber, fiscalYearOf, type CaseSeries } from '@ksdc/contracts';
 import type { EngineContext, FollowupService } from '../followups/followup.service.js';
 import { DomainError } from '../../common/domain-error.js';
@@ -26,7 +26,6 @@ import { allocateSerial } from '../../common/serials.js';
  */
 
 export interface IntakeInput {
-  caseKind?: CaseKind;
   intakeSource?: IntakeSource;
   summary: string;
   /** When it actually arrived: the email timestamp or the physical stamp. */
@@ -49,10 +48,12 @@ export interface IntakeResult {
   registerSlNo: number;
 }
 
-const SERIES_FOR_KIND: Record<CaseKind, CaseSeries> = {
-  patient_complaint: 'COMP',
-  ethics_notice: 'ETH',
-};
+/**
+ * Every case is a patient complaint, numbered in the COMP series. The ETH series belongs
+ * to the register of ethics notices (modules/ethics), which is not a case and is not opened
+ * here; the RTI series to the RTI register.
+ */
+const CASE_SERIES_HERE: CaseSeries = 'COMP';
 
 /** The register is one book, so its serial is shared across complaint kinds. */
 const REGISTER_SERIES = 'REGISTER';
@@ -80,9 +81,8 @@ export class CaseIntakeService {
       );
     }
 
-    const caseKind = input.caseKind ?? 'patient_complaint';
     const fiscalYear = fiscalYearOf(input.receivedAt);
-    const series = SERIES_FOR_KIND[caseKind];
+    const series = CASE_SERIES_HERE;
 
     const serial = await this.allocate(tx, ctx.councilId, series, fiscalYear);
     const registerSlNo = await this.allocate(tx, ctx.councilId, REGISTER_SERIES, fiscalYear);
@@ -92,7 +92,7 @@ export class CaseIntakeService {
     await tx.insert(caseFile).values({
       id: caseFileId,
       councilId: ctx.councilId,
-      caseKind,
+      caseKind: 'patient_complaint',
       caseNumber,
       fiscalYear,
       registerSlNo,
@@ -160,7 +160,7 @@ export class CaseIntakeService {
         caseFileId,
         waitingOnKind: 'council_officer',
         title: 'Acknowledge and request documents',
-        detail: `New ${caseKind === 'ethics_notice' ? 'ethics notice' : 'complaint'}: ${input.summary}`,
+        detail: `New complaint: ${input.summary}`,
       },
       input.receivedAt,
     );

@@ -2,7 +2,6 @@ import { sql } from 'drizzle-orm';
 import type { Tx } from '@ksdc/db';
 import type {
   CaseHistory,
-  CaseKind,
   CaseState,
   ClosureReason,
   CorrespondenceKind,
@@ -234,7 +233,6 @@ export async function loadCaseHistorySources(
     case: {
       id: String(c.id),
       caseNumber: String(c.case_number),
-      caseKind: c.case_kind as CaseKind,
       fiscalYear: String(c.fiscal_year),
       registerSlNo: Number(c.register_sl_no),
       state: c.state as CaseState,

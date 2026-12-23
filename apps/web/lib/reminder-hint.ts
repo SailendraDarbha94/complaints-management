@@ -19,8 +19,6 @@ export function reminderHint(
   stage: string,
   caseState: string,
   available: ReadonlySet<string>,
-  /** An ethics notice's composer offers only ethics letters (compose/page.tsx). */
-  caseKind?: string | null,
 ): string | null {
   const button = (event: string) => `“${EVENT_LABEL[event] ?? event}”`;
   const has = (event: string) => available.has(event);
@@ -31,17 +29,6 @@ export function reminderHint(
       // case that has moved on it is the officer's own task, with nothing to point at.
       if (caseState !== 'intake_received') return null;
       const parts: string[] = [];
-      if (caseKind === 'ethics_notice') {
-        // An ethics notice has no complainant to ask for documents, and its letter to the
-        // dentist is a notice, which the case can record only once it is under scrutiny.
-        // Pointing at "Request documents" led the officer to a reminder for a complainant
-        // the case does not have, and still left the letter unrecordable.
-        if (!has('MARK_COMPLETE_ON_ARRIVAL')) return null;
-        return (
-          `When you have what you need to write to the dentist, press ${button('MARK_COMPLETE_ON_ARRIVAL')} ` +
-          'below. That ends this reminder, and the letter to the dentist can then be drafted and recorded.'
-        );
-      }
       if (has('REQUEST_DOCUMENTS')) {
         parts.push(
           `Draft a letter below, choose “${LETTER_LABEL.request_docs ?? 'Request for documents'}”, ` +
@@ -103,7 +90,6 @@ export function reminderHint(
 export function waitingLine(item: {
   stage: string;
   caseState: string | null;
-  caseKind: string | null;
   caseHasEmail: boolean;
   /** The latest email received on the case since it began waiting at this step, if any. */
   emailSinceWaiting?: string | null;
@@ -115,10 +101,7 @@ export function waitingLine(item: {
     case 'ad_hoc': {
       // As in reminderHint: only the task every new case starts with.
       if (item.caseState !== 'intake_received') return null;
-      const next =
-        item.caseKind === 'ethics_notice'
-          ? 'Next: mark the papers complete, then send the dentist the letter.'
-          : 'Next: ask the complainant for documents, or mark them complete if everything came.';
+      const next = 'Next: ask the complainant for documents, or mark them complete if everything came.';
       return item.caseHasEmail ? `Email filed. ${next}` : next;
     }
     case 'await_patient_docs':

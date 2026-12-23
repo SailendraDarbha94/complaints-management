@@ -221,6 +221,38 @@ describe('drafting', () => {
     });
   });
 
+  it('refuses an ethics notice on a case, even where the database still holds a template for one', async () => {
+    await withCouncil({ councilId, userId: officerId }, async (tx) => {
+      const { caseFileId } = await newCase(tx, 'Not an ethics notice');
+      // As on a council set up before the register of ethics notices existed: nothing is
+      // ever deleted, so the old template row is still there.
+      const t = await tx.execute<{ id: string }>(sql`
+        INSERT INTO template (council_id, kind, name)
+        VALUES (${councilId}::uuid, 'ethics_cease_desist'::correspondence_kind, 'Ethical violation - cease and desist')
+        ON CONFLICT (council_id, kind) DO UPDATE SET name = EXCLUDED.name
+        RETURNING id
+      `);
+      const v = await tx.execute<{ id: string }>(sql`
+        INSERT INTO template_version (council_id, template_id, version_no, subject_tpl, body, published_at)
+        VALUES (${councilId}::uuid, ${t.rows[0]!.id}::uuid, 1, 'Notice to cease and desist - {{case.number}}',
+                'To, {{respondent.name}}', now())
+        ON CONFLICT (template_id, version_no) DO UPDATE SET body = EXCLUDED.body
+        RETURNING id
+      `);
+      await tx.execute(sql`UPDATE template SET current_version_id = ${v.rows[0]!.id}::uuid WHERE id = ${t.rows[0]!.id}::uuid`);
+
+      for (const kind of ['ethics_cease_desist', 'ethics_explanation'] as const) {
+        await expect(correspondence.draft(tx, ctx, { caseFileId, kind })).rejects.toThrow(
+          /An ethics notice is not written on a case\. Enter it under Ethics notices/,
+        );
+      }
+      const drafted = await tx.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM correspondence WHERE case_file_id = ${caseFileId}::uuid
+      `);
+      expect(Number(drafted.rows[0]!.n)).toBe(0);
+    });
+  });
+
   it('rewrites the unsent draft instead of leaving a second one behind', async () => {
     await withCouncil({ councilId, userId: officerId }, async (tx) => {
       const c = await newCase(tx);

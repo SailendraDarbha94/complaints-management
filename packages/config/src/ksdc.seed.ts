@@ -72,16 +72,8 @@ export const KSDC_CONFIG: CouncilConfig = {
       isStatutory: false,
       label: 'Respondent to send an explanation',
     },
-    {
-      stage: 'await_ev_explanation',
-      dueInDays: 7,
-      basis: 'working_days',
-      maxEscalations: 2,
-      escalationGapDays: 7,
-      terminalAction: 'propose_closure',
-      isStatutory: false,
-      label: 'Dentist to reply to an ethical-violation notice',
-    },
+    // No rule for await_ev_explanation: that stage is retired (RETIRED_FOLLOWUP_STAGES in
+    // @ksdc/contracts). An ethics notice is not a case and nothing chases a reply to one.
     {
       stage: 'await_gdc_report',
       // ASSUMPTION: 21 days then a chase every 14. Open question — if the Dean's office

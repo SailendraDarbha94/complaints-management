@@ -32,9 +32,10 @@ import {
 /**
  * The case and everything hanging off it.
  *
- * `case_file` is the canonical name (ADR-0001). One table carries both patient complaints
- * and ethical-violation notices; the difference is `case_kind` plus configuration, not a
- * second code path.
+ * `case_file` is the canonical name (ADR-0001). Every row is a patient complaint.
+ * `case_kind` was meant to let an ethical-violation notice be a second kind of case; it
+ * never was one - a notice is not a case, and has its own register (ethics.ts) - so the
+ * column only ever holds 'patient_complaint'.
  */
 
 /**
@@ -87,7 +88,7 @@ export const party = pgTable(
     registeredDentistId: uuid('registered_dentist_id').references(() => registeredDentist.id, {
       onDelete: 'set null',
     }),
-    /** Informants on ethics notices may be confidential — never printed on a notice. */
+    /** An informant on a case may be confidential — never printed on a letter or a copy. */
     isConfidential: boolean('is_confidential').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

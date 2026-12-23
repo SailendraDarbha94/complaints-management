@@ -11,6 +11,10 @@ import type { CorrespondenceKind } from '@ksdc/contracts';
  * KSDC/297/2026-27 letter to the Dean of GDCRI. Its two questions are reproduced word for
  * word, and the template is flagged `isSystem` so editing them warns: they are the terms
  * of reference the expert answers, and the report decides the case.
+ *
+ * There is no template for an ethics notice. It is not a letter on a case: its wording is
+ * assembled from the notice itself (core, ethics-letter.ts), with the standing paragraphs
+ * in ethics.ts beside this file.
  */
 
 export interface TemplateSeed {
@@ -308,59 +312,6 @@ is: {{closure.reason}}.
 
 {{/if}}If you consider that this matter should be reconsidered, you may write to this
 office setting out why.
-
-${SIGN_OFF}`,
-  },
-
-  {
-    kind: 'ethics_explanation',
-    name: 'Ethical violation - explanation sought',
-    requiresRegistrarSignature: false,
-    isSystem: false,
-    subject: 'Explanation called for - {{case.number}}',
-    body: `To,
-{{respondent.name}}{{#if respondent.registrationNo}}
-Registration No. {{respondent.registrationNo}}{{/if}}
-{{respondent.addressLines}}
-
-Respected Doctor,
-
-${REFERENCE_LINE}
-Sub: Explanation called for regarding observance of the Code of Ethics
-
-Information has come to the notice of the {{council.name}} suggesting that the ethical
-guidelines applicable to registered dentists may not have been observed in your case.
-
-You are requested to furnish your explanation in the matter within {{deadline.days}} days,
-that is by {{deadline.date}}.
-
-${SIGN_OFF}`,
-  },
-
-  {
-    kind: 'ethics_cease_desist',
-    name: 'Ethical violation - cease and desist',
-    // Worth confirming with the Registrar whether this goes out under his signature too;
-    // it is seed data, so changing it is one field, not a code change.
-    requiresRegistrarSignature: false,
-    isSystem: false,
-    subject: 'Notice to cease and desist - {{case.number}}',
-    body: `To,
-{{respondent.name}}
-{{respondent.addressLines}}
-
-Respected Doctor,
-
-${REFERENCE_LINE}
-Sub: Notice to cease and desist
-
-The {{council.name}} has considered the material before it in the above matter.
-
-You are hereby directed to cease and desist from the practice complained of forthwith, and
-to confirm compliance to this office in writing by {{deadline.date}}.
-
-Failure to comply may be placed before the Ethical Committee for such further action as it
-considers appropriate.
 
 ${SIGN_OFF}`,
   },

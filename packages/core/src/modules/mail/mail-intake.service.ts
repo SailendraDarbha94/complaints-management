@@ -338,7 +338,6 @@ export interface CouncilCopyFiled {
 const ANSWERED_BY_A_REPLY: readonly FollowupStage[] = [
   'await_patient_docs',
   'await_respondent_explanation',
-  'await_ev_explanation',
 ];
 
 /** What a follow-up waits for, for "This starts the reminder for ...". */

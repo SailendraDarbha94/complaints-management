@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ETHICS_NOTICE_LETTER_KINDS,
   ETHICS_OUTCOMES,
   ETHICS_OUTCOME_WORDS,
   ETHICS_OUTCOMES_NEEDING_NOTE,
@@ -7,9 +8,19 @@ import {
   ethicsReferenceLine,
   ethicsStatus,
   ethicsStatusWords,
+  isEthicsNoticeLetter,
   type EthicsStatusFacts,
 } from './ethics.js';
-import { CASE_NUMBER_RE, CORRESPONDENCE_KINDS, parseCaseNumber, subjectWithReference } from './index.js';
+import {
+  CASE_NUMBER_RE,
+  CORRESPONDENCE_KINDS,
+  FOLLOWUP_STAGES,
+  LETTER_STEP,
+  NOTICE_LETTER_KINDS,
+  RETIRED_FOLLOWUP_STAGES,
+  parseCaseNumber,
+  subjectWithReference,
+} from './index.js';
 
 const facts = (over: Partial<EthicsStatusFacts> = {}): EthicsStatusFacts => ({
   cancelledAt: null,
@@ -70,5 +81,24 @@ describe('the notice as a letter', () => {
     const subject = subjectWithReference('Notice regarding violation of the Code of Ethics', 'KSDC/ETH/2026-27/0007');
     expect(CASE_NUMBER_RE.test(`Re: ${subject}`)).toBe(true);
     expect(parseCaseNumber(`Re: ${subject}`)).toMatchObject({ series: 'ETH', fiscalYear: '2026-27', serial: 7 });
+  });
+});
+
+describe('an ethics notice is not a case', () => {
+  it('keeps its two letter kinds out of the letters a case can send', () => {
+    for (const kind of ETHICS_NOTICE_LETTER_KINDS) {
+      expect(isEthicsNoticeLetter(kind)).toBe(true);
+      // Not a notice served on a respondent of a case, and it moves no case a step.
+      expect(NOTICE_LETTER_KINDS as readonly string[]).not.toContain(kind);
+      expect(LETTER_STEP[kind]).toBeUndefined();
+    }
+    expect(isEthicsNoticeLetter('respondent_explanation_sought')).toBe(false);
+    expect(isEthicsNoticeLetter('ack_complaint')).toBe(false);
+  });
+
+  it('retires the reminder that chased a reply to one, without taking its name away', () => {
+    // The name stays: the database's type has it, and a stored configuration may too.
+    expect(RETIRED_FOLLOWUP_STAGES).toEqual(['await_ev_explanation']);
+    for (const stage of RETIRED_FOLLOWUP_STAGES) expect(FOLLOWUP_STAGES).toContain(stage);
   });
 });

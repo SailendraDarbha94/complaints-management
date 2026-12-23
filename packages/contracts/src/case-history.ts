@@ -209,10 +209,15 @@ export const caseHistorySchema = z.object({
     caseNumber: z.string(),
     registerSlNo: z.number().int(),
     kindWords: z.string(),
+    /**
+     * Always false. From when an ethics notice was going to be a kind of case; it never was
+     * one, and has its own register. Kept because issued copies of a history carry it, and
+     * a copy is read back exactly as it was issued.
+     */
     isEthics: z.boolean(),
     fiscalYear: z.string(),
     summary: z.string(),
-    /** "Suo motu - no complainant" on an ethics notice nobody complained of. */
+    /** "No complainant recorded", where the case has none. */
     noComplainant: z.string().nullable(),
     intakeSource: z.string(),
     referredBy: z.string().nullable(),

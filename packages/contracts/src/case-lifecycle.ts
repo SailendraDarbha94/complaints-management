@@ -456,8 +456,8 @@ export function eventsInPhase(phase: BuildPhase): readonly CaseEvent[] {
  */
 export const LETTER_STEP: Readonly<Partial<Record<CorrespondenceKind, CaseEvent>>> = {
   request_docs: 'REQUEST_DOCUMENTS',
-  // respondent_explanation_sought, respondent_reminder, respondent_final_notice and
-  // ethics_explanation: one list, shared with the composer, which asks how they went.
+  // respondent_explanation_sought, respondent_reminder and respondent_final_notice: one
+  // list, shared with the composer, which asks how they went.
   ...Object.fromEntries(NOTICE_LETTER_KINDS.map((k) => [k, 'ISSUE_RESPONDENT_NOTICE' as const])),
   expert_referral_letter: 'REFER_TO_EXPERT',
 };

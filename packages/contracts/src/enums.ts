@@ -5,6 +5,14 @@ const tuple = <T extends readonly [string, ...string[]]>(v: T) => v;
 
 // ─── Case ────────────────────────────────────────────────────────────────────
 
+/**
+ * What a case is. In practice always a patient complaint.
+ *
+ * `ethics_notice` is retired. It is a value of the database's case_kind type from the
+ * first migration, and an enum value cannot be removed, so it stays here for the schema to
+ * mirror. No case of that kind was ever opened and nothing opens one: an ethics notice is
+ * not a case, it has its own register (ethics.ts).
+ */
 export const CASE_KINDS = tuple(['patient_complaint', 'ethics_notice'] as const);
 export const caseKindSchema = z.enum(CASE_KINDS);
 export type CaseKind = z.infer<typeof caseKindSchema>;
@@ -191,7 +199,6 @@ export const NOTICE_LETTER_KINDS = [
   'respondent_explanation_sought',
   'respondent_reminder',
   'respondent_final_notice',
-  'ethics_explanation',
 ] as const satisfies readonly CorrespondenceKind[];
 
 // ─── Milestones ──────────────────────────────────────────────────────────────
@@ -237,6 +244,7 @@ export type DateSource = z.infer<typeof dateSourceSchema>;
 export const FOLLOWUP_STAGES = tuple([
   'await_patient_docs',
   'await_respondent_explanation',
+  // Retired: see RETIRED_FOLLOWUP_STAGES below.
   'await_ev_explanation',
   'await_gdc_report',
   'await_order_despatch',
@@ -268,6 +276,18 @@ export const FOLLOWUP_STAGES = tuple([
 ] as const);
 export const followupStageSchema = z.enum(FOLLOWUP_STAGES);
 export type FollowupStage = z.infer<typeof followupStageSchema>;
+
+/**
+ * Stages nothing opens any more.
+ *
+ * `await_ev_explanation` chased a dentist for a reply to an ethics notice, when an ethics
+ * notice was going to be a case. It never was one, and its register (ethics.ts) chases
+ * nobody. The value stays in FOLLOWUP_STAGES because it is in the database's
+ * followup_stage type, which cannot lose a value, and because a council's stored
+ * configuration may still carry a rule for it - which must go on parsing. A new council's
+ * configuration has no rule for a retired stage, and none is needed.
+ */
+export const RETIRED_FOLLOWUP_STAGES: readonly FollowupStage[] = ['await_ev_explanation'];
 
 /**
  * Follow-ups that are a decision for the officer rather than something to chase: the engine
